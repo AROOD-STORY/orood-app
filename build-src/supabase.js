@@ -66,6 +66,20 @@ export async function updateMerchantStore(storeId, changes) {
   if (changes.closeTime !== undefined) row.close_time = changes.closeTime;
   return supabase.from('stores').update(row).eq('id', storeId).select().single();
 }
+export async function updateAdminStore(storeId, changes) {
+  const supabase = await createSupabaseClient();
+  const row = {};
+  if (changes.name !== undefined) row.name = changes.name;
+  if (changes.category !== undefined) row.category_name = changes.category;
+  if (changes.area !== undefined) row.address_text = changes.area;
+  if (changes.description !== undefined) row.description = changes.description;
+  if (changes.phone !== undefined) row.phone_or_whatsapp = changes.phone;
+  return supabase.from('stores').update(row).eq('id', storeId).select().single();
+}
+export async function deleteStoreRecord(storeId) {
+  const supabase = await createSupabaseClient();
+  return supabase.from('stores').delete().eq('id', storeId);
+}
 export async function merchantOffers(storeId) {
   const supabase = await createSupabaseClient();
   return supabase.from('offers').select('*').eq('store_id', storeId).order('created_at', { ascending: false });
@@ -86,7 +100,7 @@ export async function listBanners(admin = false) {
 }
 export async function saveBannerRecord(banner) {
   const supabase = await createSupabaseClient();
-  const row = { title: banner.title, description: banner.description || '', discount_percent: Number(banner.discount) || 0,
+  const row = { title: banner.title, description: banner.description || '', discount_percent: Number(banner.discount) || 0, old_price: banner.oldPrice || null, new_price: banner.newPrice || null,
     category_name: banner.category || '', emoji: banner.emoji || '🛍️', image_url: banner.imageUrl || null,
     target_store_id: banner.storeId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0 };
   return banner.dbId
@@ -96,6 +110,17 @@ export async function saveBannerRecord(banner) {
 export async function deleteBannerRecord(id) {
   const supabase = await createSupabaseClient();
   return supabase.from('banners').delete().eq('id', id);
+}
+export async function uploadPublicImage(bucket, file, path) {
+  const supabase = await createSupabaseClient();
+  const { data, error } = await supabase.storage.from(bucket).upload(path, file, { upsert: false, contentType: file.type || 'image/jpeg' });
+  if (error) return { data: null, error };
+  const { data: publicData } = supabase.storage.from(bucket).getPublicUrl(data.path);
+  return { data: { ...data, publicUrl: publicData.publicUrl }, error: null };
+}
+export async function deleteOfferRecord(offerId) {
+  const supabase = await createSupabaseClient();
+  return supabase.from('offers').delete().eq('id', offerId);
 }
 export async function listPendingStores() {
   const supabase = await createSupabaseClient();
@@ -115,7 +140,7 @@ export async function publishOffer(offer) {
 }
 export async function saveOfferRecord(storeId, offer) {
   const supabase = await createSupabaseClient();
-  const row = { store_id: storeId, title: offer.title, description: offer.description, image_url: offer.imageUrl || null,
+  const row = { store_id: storeId, title: offer.title, description: offer.description, category_name: offer.category || '', image_url: offer.imageUrl || null,
     old_price: offer.old, new_price: offer.price, quantity_available: offer.qty, is_active: offer.qty > 0,
     expires_at: offer.expiresAt || null };
   return offer.dbId

@@ -10,11 +10,14 @@ alter table public.stores add column if not exists open_time time not null defau
 alter table public.stores add column if not exists close_time time not null default '23:00'::time;
 alter table public.stores add column if not exists is_active boolean not null default true;
 alter table public.offers add column if not exists expires_at timestamptz;
+alter table public.offers add column if not exists category_name text not null default '';
 alter table public.banners add column if not exists description text not null default '';
 alter table public.banners add column if not exists discount_percent integer not null default 0 check (discount_percent between 0 and 100);
 alter table public.banners add column if not exists category_name text not null default '';
 alter table public.banners add column if not exists emoji text not null default '🛍️';
 alter table public.banners add column if not exists image_url text;
+alter table public.banners add column if not exists old_price numeric(12,2);
+alter table public.banners add column if not exists new_price numeric(12,2);
 update public.stores set approval_status = 'approved' where approval_status is null;
 alter table public.stores alter column approval_status set default 'pending_review';
 alter table public.stores alter column approval_status set not null;
@@ -81,12 +84,14 @@ drop policy if exists "Public can view approved stores" on public.stores;
 drop policy if exists "Merchant or admin can view stores" on public.stores;
 drop policy if exists "Merchant can update own store settings" on public.stores;
 drop policy if exists "Admin can review stores" on public.stores;
+drop policy if exists "Admin can delete stores" on public.stores;
 create policy "Public can view approved stores" on public.stores for select to anon, authenticated using (approval_status='approved' and is_active=true);
 create policy "Merchant or admin can view stores" on public.stores for select to authenticated using (merchant_id=(select auth.uid()) or (select public.is_admin()));
 create policy "Merchant can update own store settings" on public.stores for update to authenticated
   using (merchant_id=(select auth.uid()) or (select public.is_admin()))
   with check (merchant_id=(select auth.uid()) or (select public.is_admin()));
 create policy "Admin can review stores" on public.stores for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy "Admin can delete stores" on public.stores for delete to authenticated using ((select public.is_admin()));
 
 drop policy if exists "Public can view active offers" on public.offers;
 drop policy if exists "Public can view approved active offers" on public.offers;
@@ -117,9 +122,18 @@ create policy "Admin can manage banners" on public.banners for all to authentica
 revoke insert,update,delete on public.profiles from anon,authenticated;
 revoke insert,delete on public.stores from anon,authenticated;
 revoke update on public.stores from anon,authenticated;
+grant delete on public.stores to authenticated;
 grant update(name,category_name,description,address_text,latitude,longitude,is_open,working_hours,phone_or_whatsapp,logo_url,open_time,close_time) on public.stores to authenticated;
 revoke insert,update,delete on public.banners from anon,authenticated;
 grant insert,update,delete on public.banners to authenticated;
+-- Public product/banner images are uploaded only by the owning merchant or an admin.
+insert into storage.buckets(id,name,public) values('offer-images','offer-images',true)
+  on conflict (id) do update set public=true;
+drop policy if exists "Public can view offer images" on storage.objects;
+drop policy if exists "Merchants and admins can upload offer images" on storage.objects;
+create policy "Public can view offer images" on storage.objects for select to anon,authenticated using (bucket_id='offer-images');
+create policy "Merchants and admins can upload offer images" on storage.objects for insert to authenticated
+  with check (bucket_id='offer-images' and ((select public.is_admin()) or exists(select 1 from public.stores s where s.id::text=(storage.foldername(name))[1] and s.merchant_id=(select auth.uid()))));
 grant select on public.profiles to authenticated;
 grant select on public.stores to anon,authenticated;
 grant select,insert,update,delete on public.offers to authenticated;
