@@ -272,7 +272,7 @@ export async function installEnhancements(ui) {
   }
 
   function renderAdminLogin() {
-    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="welcome">→ الرجوع</button><form id="adminLoginForm" class="access-card"><div class="access-icon">⚙</div><span class="welcome-kicker">وصول مقيّد</span><h1>دخول الإدارة</h1><p>تسجّل هذه الصفحة الدخول وتتحقق من دور admin للملف قبل فتح لوحة الإدارة.</p><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="username"/></div><div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password"/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">تحقق وافتح لوحة الإدارة</button>${realAuth?'':'<button type="button" class="outline-button wide-button" data-demo-login="admin">دخول تجريبي كـ إدارة</button><small class="access-note">حساب المعاينة: admin@wafra.demo / DemoAdmin!2026</small>'}</form></section>`;
+    app.innerHTML = `<section class="access-screen"><form id="adminLoginForm" class="access-card"><div class="access-icon">⚙</div><span class="welcome-kicker">وصول مقيّد</span><h1>دخول الإدارة</h1><p>تسجّل هذه الصفحة الدخول وتتحقق من صلاحية المدير قبل فتح اللوحة.</p><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="username"/></div><div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password"/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">تحقق وافتح لوحة الإدارة</button>${realAuth?'':'<small class="access-note">تسجيل دخول الإدارة غير متاح حتى ربط المشروع بمصادقة Supabase.</small>'}</form></section>`;
   }
 
   function renderMobileNav() {
@@ -601,9 +601,7 @@ export async function installEnhancements(ui) {
     const email = form.elements.namedItem('email').value.trim().toLowerCase();
     const password = form.elements.namedItem('password').value;
     if (!realAuth) {
-      if (email !== 'admin@wafra.demo' || password !== 'DemoAdmin!2026') throw new Error('بيانات المعاينة: admin@wafra.demo / DemoAdmin!2026');
-      auth = { role:'admin', user:{id:'demo-admin',email}, profile:{name:'مدير المعاينة',role:'admin',is_active:true}, demo:true };
-      state.view='admin'; renderAdmin(); ui.render(); return;
+      throw new Error('لوحة الإدارة تتطلب إعداد مصادقة Supabase وحساب مدير معتمد.');
     }
     const { data, error } = await signIn(email, password);
     if (error) throw error;
@@ -847,12 +845,12 @@ export async function installEnhancements(ui) {
     }
     if (button.dataset.demoLogin) {
       event.preventDefault(); event.stopImmediatePropagation();
-      if (realAuth) return;
-      const form = document.querySelector(button.dataset.demoLogin === 'admin' ? '#adminLoginForm' : '#merchantLoginForm');
+      if (realAuth || button.dataset.demoLogin !== 'merchant') return;
+      const form = document.querySelector('#merchantLoginForm');
       if (!form) return;
-      form.elements.namedItem('email').value = button.dataset.demoLogin === 'admin' ? 'admin@wafra.demo' : 'merchant@wafra.demo';
-      form.elements.namedItem('password').value = button.dataset.demoLogin === 'admin' ? 'DemoAdmin!2026' : 'DemoMerchant!2026';
-      try { if (button.dataset.demoLogin === 'admin') await loginAdmin(form); else await loginMerchant(form); }
+      form.elements.namedItem('email').value = 'merchant@wafra.demo';
+      form.elements.namedItem('password').value = 'DemoMerchant!2026';
+      try { await loginMerchant(form); }
       catch (error) { showToast(errorText(error)); }
       return;
     }

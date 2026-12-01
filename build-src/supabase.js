@@ -2,8 +2,8 @@ import { createClient } from '@supabase/supabase-js';
 
 // Use only the public anon key here. Never add the service-role key to this web app.
 export const supabaseConfig = {
-  url: '',
-  anonKey: ''
+  url: import.meta.env.VITE_SUPABASE_URL || '',
+  anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || ''
 };
 
 export const isSupabaseConfigured = () => Boolean(supabaseConfig.url && supabaseConfig.anonKey);
