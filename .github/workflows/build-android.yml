@@ -1,0 +1,79 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'build-src/**'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and publish APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: build-src/pnpm-lock.yaml
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        working-directory: build-src
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web assets for Android
+        working-directory: build-src
+        run: pnpm run build:android-web
+
+      - name: Sync Capacitor
+        working-directory: build-src
+        run: pnpm exec cap sync android
+
+      - name: Build debug APK
+        working-directory: build-src/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Rename APK
+        run: cp build-src/android/app/build/outputs/apk/debug/app-debug.apk build-src/orood-app-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: orood-app-debug-apk
+          path: build-src/orood-app-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="android-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" build-src/orood-app-debug.apk \
+            --title "عروض Android · ${GITHUB_RUN_NUMBER}" \
+            --notes "Debug APK built by GitHub Actions. Install for testing; a signed release AAB is required for Google Play publication."

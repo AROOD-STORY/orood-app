@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.pnpm-store/
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example

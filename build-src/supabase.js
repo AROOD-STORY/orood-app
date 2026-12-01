@@ -1,0 +1,124 @@
+import { createClient } from '@supabase/supabase-js';
+
+// Use only the public anon key here. Never add the service-role key to this web app.
+export const supabaseConfig = {
+  url: '',
+  anonKey: ''
+};
+
+export const isSupabaseConfigured = () => Boolean(supabaseConfig.url && supabaseConfig.anonKey);
+let client;
+export async function createSupabaseClient() {
+  if (!isSupabaseConfigured()) throw new Error('أضف رابط Supabase ومفتاح anon في supabase.js.');
+  client ??= createClient(supabaseConfig.url, supabaseConfig.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  return client;
+}
+
+export async function registerMerchant({ email, password, name, phone }) {
+  const supabase = await createSupabaseClient();
+  return supabase.auth.signUp({ email, password, options: { data: { full_name: name, phone_or_username: phone, role: 'merchant' } } });
+}
+export async function verifySignupOtp(email, token) {
+  const supabase = await createSupabaseClient();
+  return supabase.auth.verifyOtp({ email, token, type: 'email' });
+}
+export async function resendSignupOtp(email) {
+  const supabase = await createSupabaseClient();
+  return supabase.auth.resend({ type: 'signup', email });
+}
+export async function submitStoreApplication(application) {
+  const supabase = await createSupabaseClient();
+  return supabase.rpc('submit_store_application', {
+    p_name: application.name,
+    p_category_name: application.category,
+    p_address_text: application.area,
+    p_description: application.description,
+    p_phone: application.phone,
+    p_latitude: application.latitude,
+    p_longitude: application.longitude
+  });
+}
+export async function signIn(email, password) {
+  const supabase = await createSupabaseClient();
+  return supabase.auth.signInWithPassword({ email, password });
+}
+export async function signOut() {
+  const supabase = await createSupabaseClient();
+  return supabase.auth.signOut();
+}
+export async function currentProfile() {
+  const supabase = await createSupabaseClient();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return { data: null, error: userError };
+  return supabase.from('profiles').select('id,role,name,email,phone_or_username,is_active').eq('id', user.id).single();
+}
+export async function merchantStore(userId) {
+  const supabase = await createSupabaseClient();
+  return supabase.from('stores').select('*').eq('merchant_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+}
+export async function updateMerchantStore(storeId, changes) {
+  const supabase = await createSupabaseClient();
+  const row = {};
+  if (changes.name !== undefined) row.name = changes.name;
+  if (changes.area !== undefined) row.address_text = changes.area;
+  if (changes.isOpen !== undefined) row.is_open = changes.isOpen;
+  if (changes.openTime !== undefined) row.open_time = changes.openTime;
+  if (changes.closeTime !== undefined) row.close_time = changes.closeTime;
+  return supabase.from('stores').update(row).eq('id', storeId).select().single();
+}
+export async function merchantOffers(storeId) {
+  const supabase = await createSupabaseClient();
+  return supabase.from('offers').select('*').eq('store_id', storeId).order('created_at', { ascending: false });
+}
+export async function listApprovedStores() {
+  const supabase = await createSupabaseClient();
+  return supabase.from('stores').select('*').eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
+}
+export async function listActiveOffers() {
+  const supabase = await createSupabaseClient();
+  return supabase.from('offers').select('*, stores(*)').eq('is_active', true).gt('quantity_available', 0).order('created_at', { ascending: false });
+}
+export async function listBanners(admin = false) {
+  const supabase = await createSupabaseClient();
+  let query = supabase.from('banners').select('*, store:stores(name)').order('sort_order', { ascending: true });
+  if (!admin) query = query.eq('is_active', true);
+  return query;
+}
+export async function saveBannerRecord(banner) {
+  const supabase = await createSupabaseClient();
+  const row = { title: banner.title, description: banner.description || '', discount_percent: Number(banner.discount) || 0,
+    category_name: banner.category || '', emoji: banner.emoji || '🛍️', image_url: banner.imageUrl || null,
+    target_store_id: banner.storeId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0 };
+  return banner.dbId
+    ? supabase.from('banners').update(row).eq('id', banner.dbId).select().single()
+    : supabase.from('banners').insert(row).select().single();
+}
+export async function deleteBannerRecord(id) {
+  const supabase = await createSupabaseClient();
+  return supabase.from('banners').delete().eq('id', id);
+}
+export async function listPendingStores() {
+  const supabase = await createSupabaseClient();
+  return supabase.from('stores').select('*, merchant:profiles!stores_merchant_id_fkey(email,phone_or_username)').eq('approval_status', 'pending_review').order('created_at', { ascending: true });
+}
+export async function reviewStoreApplication(storeId, decision) {
+  const supabase = await createSupabaseClient();
+  return supabase.rpc('admin_review_store', { p_store_id: storeId, p_decision: decision });
+}
+export async function updateOfferQuantity(offerId, quantity) {
+  const supabase = await createSupabaseClient();
+  return supabase.from('offers').update({ quantity_available: quantity, is_active: quantity > 0 }).eq('id', offerId).select().single();
+}
+export async function publishOffer(offer) {
+  const supabase = await createSupabaseClient();
+  return supabase.from('offers').insert(offer).select().single();
+}
+export async function saveOfferRecord(storeId, offer) {
+  const supabase = await createSupabaseClient();
+  const row = { store_id: storeId, title: offer.title, description: offer.description, image_url: offer.imageUrl || null,
+    old_price: offer.old, new_price: offer.price, quantity_available: offer.qty, is_active: offer.qty > 0,
+    expires_at: offer.expiresAt || null };
+  return offer.dbId
+    ? supabase.from('offers').update(row).eq('id', offer.dbId).select().single()
+    : supabase.from('offers').insert(row).select().single();
+}

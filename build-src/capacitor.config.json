@@ -1,0 +1,11 @@
+{
+  "appId": "ye.wafra.localdeals",
+  "appName": "عروض",
+  "webDir": "dist",
+  "backgroundColor": "#FFFFFF",
+  "android": {
+    "backgroundColor": "#FFFFFF",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
