@@ -62,7 +62,8 @@ export async function installEnhancements(ui) {
   const approved = s => !s?.approvalStatus || (s.approvalStatus === 'approved' && s.isActive !== false);
   const expired = o => o.expiresAt && new Date(o.expiresAt).getTime() <= Date.now();
   const replaceOffers = next => { offers = next; ui.setOffers(next); };
-  const replaceStores = next => { stores.splice(0, stores.length, ...next); };
+  const persistStores = () => { if (!realAuth) { try { localStorage.setItem('oroud-demo-stores',JSON.stringify(stores)); } catch(error) { console.warn('Could not cache stores locally:',error); } } };
+  const replaceStores = next => { stores.splice(0, stores.length, ...next); persistStores(); };
   const clockLabel = value => {
     const [rawHour='08', minute='00'] = String(value || '08:00').slice(0,5).split(':');
     const hour = Number(rawHour), suffix = hour < 12 ? 'ص' : 'م';
@@ -151,6 +152,7 @@ export async function installEnhancements(ui) {
     if (storeError || !storeRow) throw storeError || new Error('لم نعثر على ملف متجر لهذا الحساب.');
     const store = asStore(storeRow);
     stores.unshift(store);
+    persistStores();
     auth.storeId = store.id;
     state.merchantStoreId = store.id;
     const { data: offerRows, error: offersError } = await merchantOffers(store.id);
@@ -175,6 +177,7 @@ export async function installEnhancements(ui) {
       approvalStatus: 'pending_review', km: 0.45, rating: 0, isOpen: false, openTime:'08:00', closeTime:'23:00', color: '#123b32',
       logo: '🏪', offers: 0, hours: hoursText('08:00','23:00') };
     stores.unshift(store);
+    persistStores();
     auth = { role: 'merchant', user: { id: store.id, email: application.email }, profile: { name: store.name, role: 'merchant', is_active: true }, storeId: store.id, demo: true };
     state.merchantStoreId = store.id;
     enterMerchantState();
@@ -272,7 +275,7 @@ export async function installEnhancements(ui) {
   }
 
   function renderAdminLogin() {
-    app.innerHTML = `<section class="access-screen"><form id="adminLoginForm" class="access-card"><div class="access-icon">⚙</div><span class="welcome-kicker">وصول مقيّد</span><h1>دخول الإدارة</h1><p>تسجّل هذه الصفحة الدخول وتتحقق من صلاحية المدير قبل فتح اللوحة.</p><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="username"/></div><div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password"/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">تحقق وافتح لوحة الإدارة</button>${realAuth?'':'<small class="access-note">تسجيل دخول الإدارة غير متاح حتى ربط المشروع بمصادقة Supabase.</small>'}</form></section>`;
+    app.innerHTML = `<section class="access-screen"><form id="adminLoginForm" class="access-card"><div class="access-icon">⚙</div><span class="welcome-kicker">وصول مقيّد</span><h1>دخول الإدارة</h1><p>أدخل بريد المدير وكلمة المرور للمتابعة.</p><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="username"/></div><div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password"/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">تحقق وافتح لوحة الإدارة</button>${realAuth?'':'<small class="access-note">وضع معاينة محلي: admin@wafra.demo / DemoAdmin!2026. هذا الدخول مؤقت ويُستبدل بمصادقة Supabase.</small>'}</form></section>`;
   }
 
   function renderMobileNav() {
@@ -403,7 +406,7 @@ export async function installEnhancements(ui) {
     app.querySelectorAll('.application-row').forEach(row=>{const review=row.querySelector('[data-review-store]'),actions=row.querySelector('.application-actions');if(review&&actions&&!actions.querySelector('[data-admin-store-action="delete"]'))actions.insertAdjacentHTML('beforeend',`<button class="mini-action" data-admin-store-action="edit" data-store-id="${escapeHtml(review.dataset.reviewStore)}">تعديل الطلب</button><button class="mini-action reject-button" data-admin-store-action="delete" data-store-id="${escapeHtml(review.dataset.reviewStore)}">حذف الطلب</button>`);});
   }
 
-  function editAdminStore(store){openModal('تعديل بيانات المتجر',`<div class="form-grid"><div class="field"><label>اسم المتجر</label><input name="storeName" value="${escapeHtml(store.name)}" required/></div><div class="field"><label>الفئة</label><input name="storeCategory" value="${escapeHtml(store.category)}" required/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" value="${escapeHtml(store.area)}" required/></div><div class="field full"><label>رقم التواصل</label><input name="storePhone" value="${escapeHtml(store.phone||'')}"/></div><div class="field full"><label>الوصف</label><textarea name="storeDescription">${escapeHtml(store.description||'')}</textarea></div></div>`,async()=>{const root=document.querySelector('#modalRoot .modal-content'),changes={name:root.querySelector('[name="storeName"]').value.trim(),category:root.querySelector('[name="storeCategory"]').value.trim(),area:root.querySelector('[name="storeArea"]').value.trim(),phone:root.querySelector('[name="storePhone"]').value.trim(),description:root.querySelector('[name="storeDescription"]').value.trim()};if(!changes.name||!changes.category||!changes.area){showToast('أكمل اسم المتجر وفئته وعنوانه.');return false;}if(realAuth){const {error}=await updateAdminStore(store.dbId||store.id,changes);if(error)throw error;}Object.assign(store,changes);ui.render();showToast('تم تحديث بيانات المتجر.');return true;});}
+  function editAdminStore(store){openModal('تعديل بيانات المتجر',`<div class="form-grid"><div class="field"><label>اسم المتجر</label><input name="storeName" value="${escapeHtml(store.name)}" required/></div><div class="field"><label>الفئة</label><input name="storeCategory" value="${escapeHtml(store.category)}" required/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" value="${escapeHtml(store.area)}" required/></div><div class="field full"><label>رقم التواصل</label><input name="storePhone" value="${escapeHtml(store.phone||'')}"/></div><div class="field full"><label>الوصف</label><textarea name="storeDescription">${escapeHtml(store.description||'')}</textarea></div></div>`,async()=>{const root=document.querySelector('#modalRoot .modal-content'),changes={name:root.querySelector('[name="storeName"]').value.trim(),category:root.querySelector('[name="storeCategory"]').value.trim(),area:root.querySelector('[name="storeArea"]').value.trim(),phone:root.querySelector('[name="storePhone"]').value.trim(),description:root.querySelector('[name="storeDescription"]').value.trim()};if(!changes.name||!changes.category||!changes.area){showToast('أكمل اسم المتجر وفئته وعنوانه.');return false;}if(realAuth){const {error}=await updateAdminStore(store.dbId||store.id,changes);if(error)throw error;}Object.assign(store,changes);persistStores();ui.render();showToast('تم تحديث بيانات المتجر.');return true;});}
 
   async function deleteAdminStore(storeId){const store=getStore(storeId)||pendingApplications.find(item=>String(item.id)===String(storeId));if(!store)return;if(!window.confirm(`حذف متجر «${store.name}» وجميع عروضه نهائياً؟`))return;if(realAuth){const {error}=await deleteStoreRecord(store.dbId||store.id);if(error)throw error;}replaceStores(stores.filter(item=>String(item.id)!==String(storeId)));replaceOffers(offers.filter(offer=>String(offer.storeId)!==String(storeId)));pendingApplications=pendingApplications.filter(item=>String(item.id)!==String(storeId));ui.render();showToast(`تم حذف متجر ${store.name} وعروضه.`);}
 
@@ -466,6 +469,7 @@ export async function installEnhancements(ui) {
 
   function saveStoreSettings(store, changes) {
     Object.assign(store, changes);
+    persistStores();
     store.hours = hoursText(store.openTime, store.closeTime);
     ui.render();
     showToast('تم تحديث إعدادات المتجر.');
@@ -601,7 +605,12 @@ export async function installEnhancements(ui) {
     const email = form.elements.namedItem('email').value.trim().toLowerCase();
     const password = form.elements.namedItem('password').value;
     if (!realAuth) {
-      throw new Error('لوحة الإدارة تتطلب إعداد مصادقة Supabase وحساب مدير معتمد.');
+      if (email !== 'admin@wafra.demo' || password !== 'DemoAdmin!2026') throw new Error('بيانات دخول المدير غير صحيحة.');
+      auth = { role:'admin', user:{id:'local-admin',email}, profile:{name:'مدير المعاينة',role:'admin',is_active:true}, demo:true };
+      state.view='admin';
+      await refreshPending();
+      ui.render();
+      return;
     }
     const { data, error } = await signIn(email, password);
     if (error) throw error;
@@ -632,6 +641,7 @@ export async function installEnhancements(ui) {
       if (store) {store.approvalStatus = decision;store.isActive=decision==='approved';}
       pendingApplications = pendingMock();
     }
+    persistStores();
     ui.render();
     showToast(decision === 'approved' ? 'تمت الموافقة على المتجر.' : decision==='suspended' ? 'تم إيقاف المتجر وإخفاء عروضه.' : 'تم رفض طلب المتجر.');
   }
@@ -642,14 +652,14 @@ export async function installEnhancements(ui) {
     if (!offer) return;
     const oldQty = offer.qty, nextQty = Math.max(0, oldQty + Number(delta));
     if (nextQty === oldQty) return;
-    offer.qty = nextQty; offer.active = nextQty > 0; syncStoreOfferCount(offer.storeId); ui.render();
+    offer.qty = nextQty; offer.active = nextQty > 0; syncStoreOfferCount(offer.storeId); ui.setOffers(offers); ui.render();
     try {
       if (realAuth) {
         const { error } = await updateOfferQuantity(offer.dbId || offer.id, nextQty);
         if (error) throw error;
       }
       showToast(nextQty === 0 ? 'نفدت الكمية، وأُخفي العرض عن الزبائن.' : `الكمية المتبقية: ${nextQty}`);
-    } catch (error) { offer.qty=oldQty; offer.active=oldQty>0; ui.render(); showToast(errorText(error)); }
+    } catch (error) { offer.qty=oldQty; offer.active=oldQty>0; ui.setOffers(offers); ui.render(); showToast(errorText(error)); }
   }
 
   async function saveOffer(form, existing) {
@@ -949,6 +959,7 @@ export async function installEnhancements(ui) {
     if (!store) return;
     const wasOpen=store.isOpen;
     store.isOpen=event.target.checked;
+    persistStores();
     ui.render();
     showToast(store.isOpen ? 'المتجر متاح ضمن أوقات الدوام.' : 'تم إيقاف ظهور حالة المتجر كمفتوح.');
     if (realAuth && !auth.demo) void updateMerchantStore(store.dbId || store.id,{isOpen:store.isOpen}).then(({error})=>{
