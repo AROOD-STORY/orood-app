@@ -56,7 +56,7 @@ npm run android:apk
 
 1. أنشئ مشروع Supabase ونفّذ `supabase-schema.sql` ثم `supabase-migration-otp-approval.sql` ثم `supabase-migration-notifications.sql` في SQL Editor. يضيف الترحيل الأخير الإشعارات، رقم الدعم القابل للتعديل، رابط المنتج في البانرات، تاريخ التفعيل، ويهيئ جداول المزامنة عبر Supabase Realtime.
 2. فعّل تأكيد البريد الإلكتروني في إعدادات Auth، واضبط قالب رسالة التسجيل ليحتوي `{{ .Token }}` حتى يرسل رمز OTP. إعداد SMTP مخصص مطلوب للتشغيل الفعلي خارج حدود الإرسال التجريبية لدى Supabase.
-3. في التطوير المحلي، ضع `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` في ملف `.env.local`. للبناء عبر GitHub Actions، أضف القيمتين كـ Repository secrets بالاسمين نفسيهما. لا تضع `service_role` في الواجهة.
+3. في التطوير المحلي، انسخ `.env.example` إلى `.env` ثم املأ `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY`. ملف `.env` مستثنى من Git؛ لا ترفعه إلى المستودع. للبناء عبر GitHub Actions، أضف القيمتين كـ Repository secrets بالاسمين نفسيهما. لا تضع `service_role` في الواجهة.
 4. أنشئ مستخدم المدير من Auth (مع تأكيد البريد)، ثم أنشئ ملفه وامنحه دور الإدارة من SQL Editor أو خادم موثوق:
 
 ```sql
@@ -71,3 +71,4 @@ on conflict (id) do update set role = 'admin', is_active = true;
 بعد تأكيد الرمز ينشئ التطبيق طلباً بحالة `pending_review`. سياسات RLS تحصر عرض المتاجر والعروض العامة في المتاجر المعتمدة، وتسمح للمدير بمراجعة الطلبات. عند غياب مفاتيح Supabase يعمل التطبيق محلياً ببيانات المعاينة ورمز OTP محلي غير مرسل بالبريد.
 
 عند ضبط Pages في إعدادات المستودع على **GitHub Actions**، ينشر سير العمل `.github/workflows/deploy-web.yml` نسخة الويب تلقائياً. ويبني `.github/workflows/build-android.yml` ملف Debug APK ويرفعه كـ artifact وينشئ إصدار GitHub جديداً يحتوي `orood-app-debug.apk`.
+
