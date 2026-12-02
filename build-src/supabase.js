@@ -102,7 +102,7 @@ export async function saveBannerRecord(banner) {
   const supabase = await createSupabaseClient();
   const row = { title: banner.title, description: banner.description || '', discount_percent: Number(banner.discount) || 0, old_price: banner.oldPrice || null, new_price: banner.newPrice || null,
     category_name: banner.category || '', emoji: banner.emoji || '🛍️', image_url: banner.imageUrl || null,
-    target_store_id: banner.storeId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0 };
+    target_store_id: banner.storeId || null, offer_id: banner.offerId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0 };
   return banner.dbId
     ? supabase.from('banners').update(row).eq('id', banner.dbId).select().single()
     : supabase.from('banners').insert(row).select().single();
