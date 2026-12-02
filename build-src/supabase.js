@@ -16,7 +16,7 @@ export async function createSupabaseClient() {
 
 export async function registerMerchant({ email, password, name, ownerName, phone }) {
   const supabase = await createSupabaseClient();
-  return supabase.auth.signUp({ email, password, options: { data: { full_name: ownerName || name, store_name: name, phone_or_username: phone, role: 'merchant' } } });
+  return supabase.auth.signUp({ email, password, options: { emailRedirectTo: 'https://arood-story.github.io/orood-app/', data: { full_name: ownerName || name, store_name: name, phone_or_username: phone, role: 'merchant' } } });
 }
 export async function verifySignupOtp(email, token) {
   const supabase = await createSupabaseClient();
