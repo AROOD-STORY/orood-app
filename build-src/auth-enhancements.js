@@ -11,6 +11,10 @@ import { locations, locationOptions, findDistrict, distanceKm } from './location
 export async function installEnhancements(ui) {
   const { state, stores, app, showToast, openModal, categories, categoryIcons } = ui;
   let offers = ui.getOffers();
+  const realAuth = isSupabaseConfigured();
+  const persistedUserRole=localStorage.getItem('orood_user_role')||localStorage.getItem('wafra-role')||'';
+  let customerProfile=(()=>{try{return JSON.parse(localStorage.getItem('orood_customer_profile')||localStorage.getItem('oroud-customer-profile')||'null')}catch{return null}})();
+  let merchantSession=(()=>{try{return JSON.parse(localStorage.getItem('orood_merchant_session')||'null')}catch{return null}})();
   let auth = { role: null, user: null, profile: null, storeId: null, demo: false };
   let signupDraft = null;
   let demoCode = '';
@@ -19,6 +23,7 @@ export async function installEnhancements(ui) {
   let promoIndex = -1;
   let splashNextView = 'welcome';
   let bannerPointerX=null, suppressBannerClick=false;
+  let chatDragMoved=false, chatDragOrigin=null;
   let storeDetailContext = null;
   let storeDetailFilter = 'all';
   let searchMode = 'stores';
@@ -26,28 +31,28 @@ export async function installEnhancements(ui) {
   let accountVersionTimer = null;
   let merchantLocked = false;
   const initialUnifiedData=ui.getUnifiedData?.()||{};
-  let supportPhone=initialUnifiedData.settings?.supportPhone||localStorage.getItem('oroud-support-phone')||'781858622';
+
   let inbox=(()=>{try{return Array.isArray(initialUnifiedData.notifications)?initialUnifiedData.notifications:JSON.parse(localStorage.getItem('oroud-notifications')||'[]')}catch{return []}})();
   let lastChatResults=[];
   let onboardingGpsLabel='';
   let locationPickerChanged=false;
-  const saveInbox=()=>{ui.persistUnifiedData?.({notifications:inbox,settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});};
-  ui.persistUnifiedData?.({notifications:inbox,settings:{...(initialUnifiedData.settings||{}),supportPhone}});
+  const saveInbox=()=>{ui.persistUnifiedData?.({notifications:inbox});};
   const notify=(audience,title,message,storeId='')=>{const item={id:`n-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,audience,storeId:String(storeId||''),title,message,createdAt:new Date().toISOString(),read:false};inbox.unshift(item);saveInbox();return item;};
   let currentPosition = (() => { try { return JSON.parse(localStorage.getItem('oroud-location-coordinates') || 'null'); } catch { return null; } })();
   const offerFavorites = new Set((() => { try { return JSON.parse(localStorage.getItem('oroud-offer-favorites') || '[]'); } catch { return []; } })());
   let favoriteView = 'offers';
-  let customerProfile = (() => { try { return JSON.parse(localStorage.getItem('oroud-customer-profile') || 'null'); } catch { return null; } })();
   const requestedOfferId = new URLSearchParams(location.search).get('offer');
   let requestedOfferHandled = false;
-  const realAuth = isSupabaseConfigured();
   const savedTheme = localStorage.getItem('oroud-theme');
   applyTheme(savedTheme === 'dark' ? 'dark' : 'light', false);
   const savedLocation = localStorage.getItem('oroud-location');
+  if(persistedUserRole==='customer'&&customerProfile){state.view='customer';localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile));}
+  else if(persistedUserRole==='merchant'&&merchantSession?.mode==='demo'){const savedStore=stores.find(store=>String(store.id)===String(merchantSession.storeId));if(savedStore){auth={role:'merchant',user:{id:savedStore.id,email:merchantSession.email||savedStore.email||''},profile:{name:savedStore.ownerName||savedStore.name,role:'merchant',is_active:true},storeId:savedStore.id,demo:true};state.merchantStoreId=savedStore.id;enterMerchantState();}else{localStorage.removeItem('orood_merchant_session');localStorage.removeItem('orood_user_role');}}
   if (/\/admin-portal-secret\/?$/.test(location.pathname)) state.view = 'admin-login';
   if (requestedOfferId) state.view = customerProfile ? 'customer' : 'customer-profile';
   else if (state.view === 'customer' && !customerProfile) state.view = 'customer-profile';
-  const shouldShowSplash=!sessionStorage.getItem('oroud-splash-shown')&&!requestedOfferId&&!/\/admin-portal-secret\/?$/.test(location.pathname)&&!['merchant-otp','merchant-login','merchant-signup'].includes(state.view);
+  const returningUser=(persistedUserRole==='customer'&&Boolean(customerProfile))||(persistedUserRole==='merchant'&&auth.role==='merchant');
+  const shouldShowSplash=!returningUser&&!sessionStorage.getItem('oroud-splash-shown')&&!requestedOfferId&&!/\/admin-portal-secret\/?$/.test(location.pathname)&&!['merchant-otp','merchant-login','merchant-signup'].includes(state.view);
   if(!currentPosition){const fallback=findDistrict('فوه القديمة');if(fallback)currentPosition={lat:fallback.lat,lng:fallback.lng,approximate:true,regionId:fallback.regionId,districtName:fallback.name};}
   const locationButton = document.querySelector('#locationButton');
   if (savedLocation && locationButton) locationButton.innerHTML = `${escapeHtml(savedLocation)} <span>⌄</span>`;
@@ -94,6 +99,7 @@ export async function installEnhancements(ui) {
   const getStore = id => ensureStoreHours(stores.find(s => String(s.id) === String(id)));
   const getMerchantLockKey = () => `oroud-merchant-pin:${auth.user?.id || auth.storeId || state.merchantStoreId || 'device'}`;
   function enterMerchantState() { merchantLocked=Boolean(localStorage.getItem(getMerchantLockKey())); state.view=merchantLocked?'merchant-locked':'merchant'; }
+  function persistMerchantSession(){if(auth.role==='merchant'&&auth.storeId){merchantSession={mode:auth.demo?'demo':'supabase',storeId:String(auth.storeId),email:auth.user?.email||'',userId:auth.user?.id||''};localStorage.setItem('orood_merchant_session',JSON.stringify(merchantSession));localStorage.setItem('orood_user_role','merchant');}}
   function fillDistrictSelect(select, regionId, query = '', selectedName = '') {
     if (!select) return;
     const region = locations.find(item => item.id === regionId) || locations[0];
@@ -196,6 +202,7 @@ export async function installEnhancements(ui) {
     stores.unshift(store);
     persistStores();
     auth = { role: 'merchant', user: { id: store.id, email: application.email }, profile: { name: store.name, role: 'merchant', is_active: true }, storeId: store.id, demo: true };
+    persistMerchantSession();
     state.merchantStoreId = store.id;
     enterMerchantState();
     ui.render();
@@ -447,7 +454,7 @@ export async function installEnhancements(ui) {
     app.querySelectorAll('button[data-edit-store]').forEach(editButton=>{const row=editButton.closest('tr'),store=getStore(editButton.dataset.editStore),cell=row?.lastElementChild;if(!store||!cell)return;const decision=store.approvalStatus==='suspended'?'approved':'suspended';cell.innerHTML=`<div class="admin-store-actions"><button class="mini-action" data-admin-store-action="edit" data-store-id="${escapeHtml(String(store.id))}">تعديل</button><button class="mini-action" data-review-store="${escapeHtml(String(store.id))}" data-decision="${decision}">${decision==='approved'?'إعادة التفعيل':'إيقاف مؤقت'}</button><button class="mini-action reject-button" data-admin-store-action="delete" data-store-id="${escapeHtml(String(store.id))}">حذف</button></div>`;});
     app.querySelectorAll('.application-row').forEach(row=>{const review=row.querySelector('[data-review-store]'),actions=row.querySelector('.application-actions');if(review&&actions&&!actions.querySelector('[data-admin-store-action="delete"]'))actions.insertAdjacentHTML('beforeend',`<button class="mini-action" data-admin-store-action="edit" data-store-id="${escapeHtml(review.dataset.reviewStore)}">تعديل الطلب</button><button class="mini-action reject-button" data-admin-store-action="delete" data-store-id="${escapeHtml(review.dataset.reviewStore)}">حذف الطلب</button>`);});
     const noticeStores=stores.filter(store=>store.approvalStatus!=='pending_review'&&store.approvalStatus!=='rejected');
-    app.insertAdjacentHTML('beforeend',`<section class="panel admin-messages-panel"><div class="panel-heading"><div><h2>الإشعارات والدعم</h2><p>اختر الزبائن أو متاجر بعينها؛ يمكن تحديد عدة متاجر لإشعار الفواتير.</p></div></div><form id="adminNoticeForm" class="form-grid"><div class="field full"><label>جهة الإرسال</label><select name="audience"><option value="customer">الجمهور (الزبائن فقط)</option><option value="merchant">المتاجر</option></select></div><div class="field full" id="noticeStoresField" hidden><label>المتاجر المستهدفة</label><div class="notice-store-picker"><label class="notice-store-option notice-store-all"><input type="checkbox" id="selectAllNoticeStores"/> تحديد كل المتاجر</label>${noticeStores.map(store=>`<label class="notice-store-option"><input type="checkbox" name="storeIds" value="${escapeHtml(String(store.id))}"/> ${escapeHtml(store.name)} <small>${escapeHtml(store.area||'')}</small></label>`).join('')||'<small>لا توجد متاجر متاحة للإشعار.</small>'}</div></div><div class="field full"><label>عنوان الإشعار</label><input name="title" required maxlength="80" placeholder="تذكير تسديد الاشتراك"/></div><div class="field full"><label>الرسالة</label><textarea name="message" required maxlength="500" placeholder="اكتب رسالة واضحة ومختصرة"></textarea></div><button class="primary-button wide-button" type="submit">إرسال الإشعار</button></form><form id="supportPhoneForm" class="support-phone-form"><div class="field"><label>رقم خدمة العملاء</label><input name="phone" type="tel" inputmode="tel" required value="${escapeHtml(supportPhone)}"/></div><button class="outline-button" type="submit">حفظ رقم الدعم</button></form></section>`);
+    app.insertAdjacentHTML('beforeend',`<section class="panel admin-messages-panel"><div class="panel-heading"><div><h2>الإشعارات والدعم</h2><p>اختر الزبائن أو متاجر بعينها؛ يمكن تحديد عدة متاجر لإشعار الفواتير.</p></div></div><form id="adminNoticeForm" class="form-grid"><div class="field full"><label>جهة الإرسال</label><select name="audience"><option value="customer">الجمهور (الزبائن فقط)</option><option value="merchant">المتاجر</option></select></div><div class="field full" id="noticeStoresField" hidden><label>المتاجر المستهدفة</label><div class="notice-store-picker"><label class="notice-store-option notice-store-all"><input type="checkbox" id="selectAllNoticeStores"/> تحديد كل المتاجر</label>${noticeStores.map(store=>`<label class="notice-store-option"><input type="checkbox" name="storeIds" value="${escapeHtml(String(store.id))}"/> ${escapeHtml(store.name)} <small>${escapeHtml(store.area||'')}</small></label>`).join('')||'<small>لا توجد متاجر متاحة للإشعار.</small>'}</div></div><div class="field full"><label>عنوان الإشعار</label><input name="title" required maxlength="80" placeholder="تذكير تسديد الاشتراك"/></div><div class="field full"><label>الرسالة</label><textarea name="message" required maxlength="500" placeholder="اكتب رسالة واضحة ومختصرة"></textarea></div><button class="primary-button wide-button" type="submit">إرسال الإشعار</button></form></section>`);
   }
 
   async function cleanupDemoData(){const seededStoreIds=new Set(['s1','s2','s3','s4','s5','s6']);const removedStores=stores.filter(store=>seededStoreIds.has(String(store.id))||store.isDemo===true||String(store.id).startsWith('mock-')),removedIds=new Set(removedStores.map(store=>String(store.id)));const removeOfferIds=new Set(offers.filter(offer=>/^o[1-8]$/.test(String(offer.id))||String(offer.id).startsWith('mock-')||offer.isDemo===true||removedIds.has(String(offer.storeId))).map(offer=>String(offer.id)));if(!removedIds.size&&!removeOfferIds.size){showToast('لا توجد بيانات تجريبية لإزالتها.');return;}stores.splice(0,stores.length,...stores.filter(store=>!removedIds.has(String(store.id))));replaceOffers(offers.filter(offer=>!removeOfferIds.has(String(offer.id))));ui.setBanners((ui.getBanners()||[]).filter(banner=>!removedIds.has(String(banner.storeId))));pendingApplications=pendingApplications.filter(store=>!removedIds.has(String(store.id)));inbox=inbox.filter(item=>!removedIds.has(String(item.storeId)));persistStores();saveInbox();if(realAuth)await loadPublicData();ui.render();showToast('تم حذف المتاجر والعروض التجريبية.');}
@@ -468,25 +475,39 @@ export async function installEnhancements(ui) {
 
   function renderAccountMenu() {
     const themeControl = auth.role === 'admin' ? '' : `<section class="theme-setting"><div><strong>مظهر التطبيق</strong><small>يتوفر اختيارك للزبون والتاجر</small></div><div class="theme-toggle" role="group" aria-label="مظهر التطبيق"><button type="button" data-theme-choice="light">فاتح</button><button type="button" data-theme-choice="dark">داكن</button></div></section>`;
-    const versionEntry = '';
     let content;
-    if (auth.role === 'merchant') content = `${themeControl}<p class="table-muted">${escapeHtml(auth.profile?.name || 'حساب التاجر')}</p><button type="button" class="outline-button wide-button" id="setupMerchantPin">🔒 قفل لوحة المتجر برمز PIN</button><button class="role-card" data-view="merchant"><span class="role-icon">▤</span><span><strong>لوحة المتجر</strong><small>المنتجات والعروض</small></span></button><button class="role-card" data-view="customer"><span class="role-icon">⌕</span><span><strong>وضع الزبون</strong><small>العودة لتصفح العروض</small></span></button><button class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>${versionEntry}`;
+    if (auth.role === 'merchant') content = `${themeControl}<p class="table-muted">${escapeHtml(auth.profile?.name || 'حساب التاجر')}</p><button type="button" class="outline-button wide-button" id="setupMerchantPin">🔒 قفل لوحة المتجر برمز PIN</button><button class="role-card" data-view="merchant"><span class="role-icon">▤</span><span><strong>لوحة المتجر</strong><small>المنتجات والعروض</small></span></button><button class="role-card" data-view="customer"><span class="role-icon">⌕</span><span><strong>وضع الزبون</strong><small>العودة لتصفح العروض</small></span></button><button class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>`;
     else if (auth.role === 'admin') content = `<p class="table-muted">مدير النظام</p><button class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>`;
-    else content = `${themeControl}<p class="table-muted">تصفح العروض متاح للجميع.</p><button class="role-card" data-view="merchant-entry"><span class="role-icon">▤</span><span><strong>بوابة التجار</strong><small>تسجيل دخول أو إنشاء ملف متجر</small></span></button>${versionEntry}`;
-    content+=`<section class="support-card"><strong>خدمة العملاء والدعم الفني</strong><a href="https://wa.me/967${supportPhone.replace(/\D/g,'').replace(/^967/,'')}" target="_blank" rel="noopener">تواصل واتساب · ${escapeHtml(supportPhone)}</a><a href="tel:${escapeHtml(supportPhone)}">اتصال مباشر</a><button type="button" class="outline-button wide-button" data-open-chat>شات عروض</button><button type="button" class="outline-button wide-button" data-open-notifications>الإشعارات</button>${auth.role==='customer'||!auth.role?'<button type="button" class="outline-button wide-button" data-open-location>تغيير المنطقة والحي</button>':''}</section>`;
+    else content = `${themeControl}<p class="table-muted">تصفح العروض متاح للجميع.</p><button class="role-card" data-view="merchant-entry"><span class="role-icon">▤</span><span><strong>بوابة التجار</strong><small>تسجيل دخول أو إنشاء ملف متجر</small></span></button>${persistedUserRole==='customer'?'<button type="button" class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>':''}`;
+    const supportUrl=supportWaUrl();content+=`<section class="support-card"><strong>خدمة العملاء والدعم الفني</strong><a class="primary-button wide-button" href="${supportUrl}?text=${encodeURIComponent('مرحباً، أريد الاستفسار من تطبيق عروض')}" target="_blank" rel="noopener">تواصل مع خدمة العملاء عبر واتساب</a><button type="button" class="outline-button wide-button" data-open-chat>المساعد الذكي</button><button type="button" class="outline-button wide-button" data-open-notifications>الإشعارات</button>${auth.role==='customer'||!auth.role?'<button type="button" class="outline-button wide-button" data-open-location>تغيير المنطقة والحي</button>':''}</section>`;
     openModal('حسابي', `<div class="account-options">${content}</div>`, () => true);
     applyTheme(document.documentElement.dataset.theme || 'light', false);
   }
-
   function visibleNotices(){const role=auth.role||'customer',storeId=String(auth.storeId||state.merchantStoreId||'');return inbox.filter(item=>item.audience==='all'||(role==='customer'&&item.audience==='customer')||(role==='merchant'&&item.audience==='merchant'&&String(item.storeId)===storeId));}
   async function publishNotice(audience,title,message,storeId=''){const local=notify(audience,title,message,storeId);if(realAuth&&!auth.demo&&auth.user){try{const client=await createSupabaseClient();const {data,error}=await client.from('app_notifications').insert({audience,store_id:storeId||null,title,message}).select('id,created_at').single();if(error)throw error;if(data){local.id=data.id;local.createdAt=data.created_at;saveInbox();}}catch(error){showToast(`تعذّر مزامنة الإشعار: ${errorText(error)}`);}}}
-  async function openNotifications(){if(auth.role==='admin'){openModal('طلبات المتاجر الجديدة',pendingApplications.map(s=>`<article class="application-row"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.email||'')} · ${escapeHtml(s.area||'')}</small></article>`).join('')||'<div class="empty-state">لا توجد طلبات معلقة.</div>',()=>true);return;}let items=visibleNotices();if(realAuth){try{const client=await createSupabaseClient(),{data,error}=await client.from('app_notifications').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;const role=auth.role||'customer',known=new Set(items.map(item=>String(item.id))),remote=(data||[]).filter(row=>(row.audience==='all'||row.audience===role)&&!known.has(String(row.id))).map(row=>({id:row.id,audience:row.audience,storeId:row.store_id||'',title:row.title,message:row.message,createdAt:row.created_at,read:false}));items=[...items,...remote];inbox.push(...remote);}catch(error){console.warn('Could not fetch notifications:',error);}}items.forEach(item=>item.read=true);saveInbox();openModal('الإشعارات',items.length?items.map(item=>`<article class="notice-row"><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.message)}</p><small>${new Date(item.createdAt).toLocaleString('ar-YE')}</small></article>`).join(''):'<div class="empty-state">لا توجد إشعارات جديدة.</div>',()=>true);}
+  async function openNotifications(){if(auth.role==='admin'){openModal('طلبات المتاجر الجديدة',pendingApplications.map(s=>`<article class="application-row"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.email||'')} · ${escapeHtml(s.area||'')}</small></article>`).join('')||'<div class="empty-state">لا توجد طلبات معلقة.</div>',()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');return;}let items=visibleNotices();if(realAuth){try{const client=await createSupabaseClient(),{data,error}=await client.from('app_notifications').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;const role=auth.role||'customer',known=new Set(items.map(item=>String(item.id))),remote=(data||[]).filter(row=>(row.audience==='all'||row.audience===role)&&!known.has(String(row.id))).map(row=>({id:row.id,audience:row.audience,storeId:row.store_id||'',title:row.title,message:row.message,createdAt:row.created_at,read:false}));items=[...items,...remote];inbox.push(...remote);}catch(error){console.warn('Could not fetch notifications:',error);}}items.forEach(item=>item.read=true);saveInbox();openModal('الإشعارات',items.length?items.map(item=>`<article class="notice-row"><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.message)}</p><small>${new Date(item.createdAt).toLocaleString('ar-YE')}</small></article>`).join(''):'<div class="empty-state">لا توجد إشعارات جديدة.</div>',()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');}
 
   function chatMatches(raw){const q=raw.trim().toLocaleLowerCase('ar');return offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))&&`${o.title} ${o.description} ${o.category} ${getStore(o.storeId)?.name||''} ${getStore(o.storeId)?.area||''}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));}
-  function chatReply(raw){const q=raw.trim().toLocaleLowerCase('ar');if(!q)return 'اكتب سؤالك وسأبحث لك في المتاجر والعروض.';if(q.includes('سجّل')||q.includes('متجري')||q.includes('متجر جديد'))return 'لإنشاء ملف متجر، افتح «حسابي» ثم «بوابة التجار»، وأكمل البريد ورمز التحقق وبيانات المتجر. سيبقى الطلب قيد المراجعة حتى موافقة الإدارة.';if(q.includes('منطق')||q.includes('موقع'))return 'لتغيير منطقتك، اضغط اسم موقعك في أعلى الصفحة واختر المنطقة والحي، أو حدّد موقعك عبر GPS.';if(q.includes('تواصل')||q.includes('واتساب'))return 'افتح بطاقة العرض ثم اضغط «تواصل مع المتجر واتساب» لإرسال رسالة جاهزة لصاحب المتجر.';if(q.includes('قريبة')||q.includes('مني')){const nearby=stores.filter(approved).sort((a,b)=>Number(a.km||999)-Number(b.km||999));return `أقرب المتاجر إليك:<div class="chat-results">${nearby.slice(0,5).map(s=>`<button class="global-search-result" data-store="${escapeHtml(String(s.id))}"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.area)} · ${Number(s.km||0).toFixed(1)} كم</small></button>`).join('')}</div>`;}let matches=chatMatches(raw);if(q.includes('أفضل')||q.includes('العروض'))matches=offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))).sort((a,b)=>(1-b.price/b.old)-(1-a.price/a.old));lastChatResults=matches;if(matches.length)return `وجدت ${matches.length} عرضاً مناسباً:<div class="chat-results">${matches.slice(0,4).map(offerCard).join('')}${matches.length>4?'<button type="button" class="outline-button" data-chat-show-all>عرض الكل</button>':''}</div>`;const storesFound=stores.filter(s=>approved(s)&&`${s.name} ${s.category} ${s.area}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));if(storesFound.length)return `قد تناسبك هذه المتاجر:<div class="chat-results">${storesFound.slice(0,5).map(s=>`<button class="global-search-result" data-store="${escapeHtml(String(s.id))}"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.area)}</small></button>`).join('')}</div>`;return 'لم أجد نتيجة مطابقة الآن. جرّب اسم منتج أو فئة أخرى، أو تواصل مع الدعم.';}
-  function supportWaUrl(){const raw=supportPhone.trim(),digits=raw.replace(/\D/g,''),international=raw.startsWith('+')?digits:digits.startsWith('00')?digits.slice(2):digits.startsWith('967')?digits:`967${digits.replace(/^0/,'')}`;return `https://wa.me/${international}`;}
-  function openChat(){const supportUrl=supportWaUrl();openModal('الدعم والمساعدة',`<div class="assistant-chat"><div class="chat-presence"><span class="chat-bot-icon">🤖</span><span><strong>الدعم والمساعدة</strong><small><i></i> متصل</small></span></div><div class="chat-tabs" role="tablist"><button type="button" class="active" data-chat-tab="assistant">المساعد الذكي</button><button type="button" data-chat-tab="support">خدمة العملاء</button></div><section class="chat-tab-panel" data-chat-panel="assistant"><div class="chat-thread" id="chatThread"><p class="chat-message assistant">أهلاً بك! اسأل عن منتج أو متجر، وسأبحث في العروض المتاحة.</p></div><form id="chatForm" class="chat-input"><input name="question" placeholder="ابحث عن منتج أو اسأل عن خدمة..." autocomplete="off"/><button class="primary-button" type="submit">إرسال</button></form><div class="chat-suggestions" aria-label="اقتراحات سريعة"><button type="button" data-chat-prompt="أفضل العروض اليوم">أفضل العروض اليوم</button><button type="button" data-chat-prompt="المتاجر القريبة مني">المتاجر القريبة مني</button><button type="button" data-chat-prompt="كيف أسجل متجري؟">كيف أسجل متجري؟</button><button type="button" data-chat-prompt="كيف أغير منطقتي؟">كيف أغير منطقتي؟</button></div></section><section class="chat-tab-panel" data-chat-panel="support" hidden><div class="support-contact-card"><span class="chat-bot-icon">🤖</span><strong>فريق خدمة العملاء</strong><p>نساعدك في الاستفسارات ومشكلات الحساب والعروض.</p><a class="primary-button wide-button" href="${supportUrl}?text=${encodeURIComponent('مرحباً، أحتاج مساعدة من فريق تطبيق عروض.')}" target="_blank" rel="noopener">تواصل مع خدمة العملاء عبر واتساب</a><a class="outline-button wide-button" href="${supportUrl}?text=${encodeURIComponent('مرحباً، أريد بدء محادثة جديدة مع دعم عروض.')}" target="_blank" rel="noopener">＋ محادثة جديدة</a></div></section></div>`,()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');document.querySelector('#modalRoot .modal')?.classList.add('chat-modal');}
-
+  function chatReply(raw){
+    const q=raw.trim().toLocaleLowerCase('ar'), refusal='عذراً، لا يمكن الإجابة عن هذا السؤال؛ أنا مخصص لمساعدتك في عروض ومتاجر تطبيق عروض فقط.';
+    if(!q)return 'اكتب سؤالك عن العروض أو المتاجر.';
+    if(/كيف.*(أضيف|اضيف).*(منتج|عرض)|إضافة.*(منتج|عرض)/.test(q))return auth.role==='merchant'?'من لوحة المتجر اضغط «إضافة عرض جديد»، أدخل بيانات المنتج ثم اضغط «إضافة ونشر العرض».':'لإضافة منتج، سجّل الدخول من «حسابي» ثم «بوابة التجار» وأنشئ ملف متجرك.';
+    if(q.includes('متجر')&&(/كيف|أصبح|اسجل|أسجل|تسجيل/.test(q)))return 'لإنشاء ملف متجر، افتح «حسابي» ثم «بوابة التجار»، وأكمل البريد ورمز التحقق وبيانات المتجر. سيبقى الطلب قيد المراجعة حتى الموافقة.';
+    if(q.includes('منطق')||q.includes('موقع'))return 'لتغيير منطقتك، اضغط اسم موقعك في أعلى الصفحة واختر المنطقة والحي، أو حدّد موقعك عبر GPS.';
+    if(q.includes('تواصل')||q.includes('واتساب'))return 'افتح بطاقة العرض ثم اضغط «تواصل مع المتجر واتساب» لإرسال رسالة جاهزة لصاحب المتجر.';
+    const active=offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId)));
+    if(q.includes('قريب')||q.includes('مني')){const nearby=active.sort((a,b)=>Number(getStore(a.storeId)?.km||999)-Number(getStore(b.storeId)?.km||999));lastChatResults=nearby;return `العروض القريبة منك، بما فيها ما أوشك على الانتهاء:<div class="chat-results">${nearby.slice(0,5).map(offerCard).join('')||'<p>لا توجد عروض قريبة حالياً.</p>'}</div>`;}
+    let matches=chatMatches(raw);
+    if(q.includes('أقل')||q.includes('سعر'))matches=active.sort((a,b)=>a.price-b.price);
+    else if(q.includes('اليوم')||q.includes('العروض'))matches=active.sort((a,b)=>(a.expiresAt?new Date(a.expiresAt).getTime():Infinity)-(b.expiresAt?new Date(b.expiresAt).getTime():Infinity));
+    lastChatResults=matches;if(matches.length)return `وجدت ${matches.length} عرضاً مناسباً:<div class="chat-results">${matches.slice(0,5).map(offerCard).join('')}${matches.length>5?'<button type="button" class="outline-button" data-chat-show-all>عرض الكل</button>':''}</div>`;
+    const storesFound=stores.filter(st=>approved(st)&&`${st.name} ${st.category} ${st.area}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));
+    if(storesFound.length)return `قد تناسبك هذه المتاجر:<div class="chat-results">${storesFound.slice(0,5).map(st=>`<button class="global-search-result" data-store="${escapeHtml(String(st.id))}"><strong>${escapeHtml(st.name)}</strong><small>${escapeHtml(st.area)}</small></button>`).join('')}</div>`;
+    if(/عرض|عروض|خصم|سعر|منتج|متجر|محل|قريب|انتهاء|اليوم|ريال|تخفيض|دكان|بقالة|سوبرماركت|ملابس|عطر|قهوة|جبن|خبز/.test(q))return 'لم أجد عروضاً مطابقة حالياً. جرّب اسماً أو فئة أخرى.';
+    return refusal;
+  }
+  function supportWaUrl(){return 'https://wa.me/967781858622';}
+  function openChat(){const supportUrl=supportWaUrl();openModal('الدعم والمساعدة',`<div class="assistant-chat"><div class="chat-presence"><span class="chat-bot-icon">🤖</span><span><strong>الدعم والمساعدة</strong><small><i></i> متصل</small></span></div><div class="chat-tabs" role="tablist"><button type="button" class="active" data-chat-tab="assistant">تواصل مباشر مع الروبوت</button><button type="button" data-chat-tab="support">خدمة العملاء</button></div><section class="chat-tab-panel" data-chat-panel="assistant"><div class="chat-thread" id="chatThread"><p class="chat-message assistant">أهلاً بك! اسأل عن العروض والمتاجر.</p></div><form id="chatForm" class="chat-input"><input name="question" placeholder="اسأل عن منتج أو عرض..." autocomplete="off"/><button class="primary-button" type="submit">إرسال</button></form><div class="chat-suggestions" aria-label="اقتراحات سريعة"><button type="button" data-chat-prompt="عروض اليوم">عروض اليوم</button><button type="button" data-chat-prompt="العروض الأقل سعراً">العروض الأقل سعراً</button><button type="button" data-chat-prompt="كيف أضيف منتجي؟">كيف أضيف منتجي؟</button><button type="button" data-chat-prompt="كيف أصبح متجراً؟">كيف أصبح متجراً؟</button><button type="button" data-chat-prompt="العروض القريبة مني">العروض القريبة مني</button></div></section><section class="chat-tab-panel" data-chat-panel="support" hidden><div class="support-contact-card"><span class="chat-bot-icon">🤖</span><strong>فريق خدمة العملاء</strong><p>نساعدك في الاستفسارات ومشكلات الحساب والعروض.</p><a class="primary-button wide-button" href="${supportUrl}?text=${encodeURIComponent('مرحباً، أريد الاستفسار من تطبيق عروض')}" target="_blank" rel="noopener">تواصل مع خدمة العملاء عبر واتساب</a></div></section></div>`,()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');document.querySelector('#modalRoot .modal')?.classList.add('chat-modal');}
   function renderMerchantLock() {
     app.innerHTML=`<section class="access-screen"><form id="merchantPinUnlockForm" class="access-card"><div class="access-icon">🔒</div><span class="welcome-kicker">حماية لوحة المتجر</span><h1>أدخل رمز القفل</h1><p>الرمز محمي على هذا الجهاز.</p><div class="field"><label>رمز PIN من 4 أرقام</label><input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">فتح لوحة المتجر</button><button type="button" class="outline-button wide-button" data-action="logout">تسجيل الخروج</button></form></section>`;
   }
@@ -632,6 +653,7 @@ export async function installEnhancements(ui) {
     if (applicationError) throw applicationError;
     sessionStorage.removeItem('wafra-signup-draft');
     auth = { role: 'merchant', user: data.user, profile: { id: data.user.id, name: signupDraft.ownerName||signupDraft.name, role: 'merchant', is_active: true }, storeId, demo: false };
+    persistMerchantSession();
     state.merchantStoreId = storeId;
     await loadPublicData();
     try { await loadMerchantWorkspace(); } catch (err) { console.warn(err); }
@@ -651,6 +673,7 @@ export async function installEnhancements(ui) {
       const approvedDemoStore = [...stores].reverse().find(s => s.email && s.approvalStatus === 'approved');
       const store = approvedDemoStore || stores.find(s => String(s.id) === 's1') || stores[0];
       auth = { role:'merchant', user:{id:store.id,email}, profile:{name:store.name,role:'merchant',is_active:true}, storeId:store.id, demo:true };
+      persistMerchantSession();
       state.merchantStoreId = store.id; enterMerchantState(); ui.render(); return;
     }
     const { data, error } = await signIn(email, password);
@@ -658,6 +681,7 @@ export async function installEnhancements(ui) {
     const profile = await fetchProfile('merchant');
     auth.user = data.user; auth.profile = profile;
     await loadMerchantWorkspace();
+    persistMerchantSession();
     enterMerchantState(); ui.render();
   }
 
@@ -689,9 +713,9 @@ export async function installEnhancements(ui) {
     pendingApplications = (data || []).map(row => ({...asStore(row), ownerName:row.merchant?.name||row.merchant?.full_name||'', email: row.merchant?.email || '', phone: row.phone_or_whatsapp || row.merchant?.phone_or_username || ''}));
   }
 
-  function installUnifiedStorageSync(){window.addEventListener('storage',event=>{if(event.key!=='unified_orood_store'||!event.newValue)return;try{const snapshot=JSON.parse(event.newValue);if(Array.isArray(snapshot.stores))stores.splice(0,stores.length,...snapshot.stores);if(Array.isArray(snapshot.offers)){offers=snapshot.offers;ui.setOffers(offers);}if(Array.isArray(snapshot.banners))ui.setBanners(snapshot.banners);if(Array.isArray(snapshot.notifications))inbox=snapshot.notifications;if(snapshot.settings?.supportPhone)supportPhone=String(snapshot.settings.supportPhone);if(auth.role==='admin')void refreshPending();ui.render();}catch(error){console.warn('Could not apply synchronized app data:',error);}});}
+  function installUnifiedStorageSync(){window.addEventListener('storage',event=>{if(event.key!=='unified_orood_store'||!event.newValue)return;try{const snapshot=JSON.parse(event.newValue);if(Array.isArray(snapshot.stores))stores.splice(0,stores.length,...snapshot.stores);if(Array.isArray(snapshot.offers)){offers=snapshot.offers;ui.setOffers(offers);}if(Array.isArray(snapshot.banners))ui.setBanners(snapshot.banners);if(Array.isArray(snapshot.notifications))inbox=snapshot.notifications;if(auth.role==='admin')void refreshPending();ui.render();}catch(error){console.warn('Could not apply synchronized app data:',error);}});}
 
-  async function startRealtimeSync(){if(!realAuth)return;try{const client=await createSupabaseClient();let refreshTimer=0;const scheduleRefresh=()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{await loadPublicData();if(auth.role==='admin')await refreshPending();if(auth.role==='merchant'&&auth.user)await loadMerchantWorkspace();ui.render();},250);};client.channel('orood-unified-live-data').on('postgres_changes',{event:'*',schema:'public',table:'stores'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'offers'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'banners'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'app_notifications'},()=>{}).on('postgres_changes',{event:'*',schema:'public',table:'app_settings'},async()=>{try{const {data}=await client.from('app_settings').select('setting_value').eq('setting_key','support_phone').maybeSingle();if(data?.setting_value){supportPhone=String(data.setting_value);ui.persistUnifiedData?.({settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});}}catch{}}).subscribe();}catch(error){console.warn('Realtime sync is unavailable:',error);}}
+  async function startRealtimeSync(){if(!realAuth)return;try{const client=await createSupabaseClient();let refreshTimer=0;const scheduleRefresh=()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{await loadPublicData();if(auth.role==='admin')await refreshPending();if(auth.role==='merchant'&&auth.user)await loadMerchantWorkspace();ui.render();},250);};client.channel('orood-unified-live-data').on('postgres_changes',{event:'*',schema:'public',table:'stores'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'offers'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'banners'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'app_notifications'},()=>{}).subscribe();}catch(error){console.warn('Realtime sync is unavailable:',error);}}
 
   async function reviewApplication(storeId, decision) {
     const store = getStore(storeId) || pendingApplications.find(s=>String(s.id)===String(storeId));
@@ -794,11 +818,6 @@ export async function installEnhancements(ui) {
       event.preventDefault();event.stopImmediatePropagation();const audience=form.id==='adminNoticeForm'?form.elements.namedItem('audience').value:'merchant',storeId=form.elements.namedItem('storeId')?.value||'',title=form.elements.namedItem('title').value.trim(),message=form.elements.namedItem('message').value.trim();if(!title||!message){showToast('أدخل عنوان الإشعار ونصه.');return;}
       try{if(form.id==='adminNoticeForm'&&audience==='merchant'){const selected=[...form.querySelectorAll('input[name="storeIds"]:checked')].map(input=>input.value);if(!selected.length){showToast('اختر متجراً واحداً على الأقل لإرسال الإشعار.');return;}for(const id of selected)await publishNotice('merchant',title,message,id);}else await publishNotice(audience,title,message,audience==='merchant'?storeId:'');if(form.id==='storeNoticeForm')document.querySelector('#modalRoot').innerHTML='';else{form.reset();const field=document.querySelector('#noticeStoresField');if(field)field.hidden=true;}showToast('تم إرسال الإشعار.');}catch(error){showToast(errorText(error));}return;
     }
-    if(form.id==='supportPhoneForm'){
-      event.preventDefault();event.stopImmediatePropagation();const phone=form.elements.namedItem('phone').value.trim();if(!/[0-9]{7,15}/.test(phone.replace(/\D/g,''))){showToast('أدخل رقم دعم صحيحاً.');return;}supportPhone=phone;ui.persistUnifiedData?.({settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});
-      if(realAuth){try{const client=await createSupabaseClient(),{error}=await client.from('app_settings').upsert({setting_key:'support_phone',setting_value:phone},{onConflict:'setting_key'});if(error)throw error;}catch(error){showToast(`حُفظ الرقم محلياً، وتعذرت مزامنته: ${errorText(error)}`);return;}}
-      showToast('تم تحديث رقم خدمة العملاء.');return;
-    }
     if(form.id==='homeSearchForm'){
       event.preventDefault();event.stopImmediatePropagation();
       state.search=form.elements.namedItem('homeSearch').value.trim();state.sort='الأقرب';state.showAllOffers=false;ui.render();
@@ -819,8 +838,8 @@ export async function installEnhancements(ui) {
       const locationLabel=Number.isFinite(gpsLat)?onboardingGpsLabel||`موقع دقيق · ${gpsLat.toFixed(4)}, ${gpsLng.toFixed(4)}`:`${region.name} - ${district.name}`;
       setCurrentLocation(locationData,locationLabel,Number.isFinite(gpsLat)?'':region.id,Number.isFinite(gpsLat)?onboardingGpsLabel:district.name);
       customerProfile={name,age,role:'customer',regionId:region.id,districtName:district?.name||'GPS',location:currentPosition,savedAt:new Date().toISOString()};
-      localStorage.setItem('oroud-customer-profile',JSON.stringify(customerProfile));
-      localStorage.setItem('wafra-started','1');localStorage.setItem('wafra-role','customer');
+      localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile));
+      localStorage.setItem('orood_user_role','customer');localStorage.setItem('wafra-started','1');localStorage.setItem('wafra-role','customer');
       state.view='customer';ui.render();if(realAuth)void loadPublicData();return;
     }
     if (form.id === 'merchantPinForm') {
@@ -861,7 +880,7 @@ export async function installEnhancements(ui) {
       catch{showToast('تعذر تحديد الموقع. اختر المنطقة والحي من القائمة.');}return;
     }
     if(button.dataset.favoriteType){event.preventDefault();event.stopImmediatePropagation();favoriteView=button.dataset.favoriteType;ui.render();return;}
-    if(button.hasAttribute('data-open-chat')){event.preventDefault();event.stopImmediatePropagation();openChat();return;}
+    if(button.hasAttribute('data-open-chat')){event.preventDefault();event.stopImmediatePropagation();if(chatDragMoved){chatDragMoved=false;return;}openChat();return;}
     if(button.hasAttribute('data-open-notifications')){event.preventDefault();event.stopImmediatePropagation();await openNotifications();return;}
     if(button.hasAttribute('data-open-location')){event.preventDefault();event.stopImmediatePropagation();document.querySelector('#locationButton')?.click();return;}
     if(button.dataset.chatTab){event.preventDefault();event.stopImmediatePropagation();document.querySelectorAll('[data-chat-tab]').forEach(tab=>tab.classList.toggle('active',tab===button));document.querySelectorAll('[data-chat-panel]').forEach(panel=>panel.hidden=panel.dataset.chatPanel!==button.dataset.chatTab);return;}
@@ -876,7 +895,7 @@ export async function installEnhancements(ui) {
     if(button.dataset.adminDemo!==undefined){event.preventDefault();event.stopImmediatePropagation();const form=document.querySelector('#adminLoginForm');if(form&&!realAuth){form.elements.namedItem('email').value='admin@wafra.demo';form.elements.namedItem('password').value='DemoAdmin!2026';await loginAdmin(form).catch(error=>setNotice(form,errorText(error),true));}return;}
     if(button.dataset.role==='customer'){
       event.preventDefault();event.stopImmediatePropagation();
-      if(customerProfile){localStorage.setItem('wafra-role','customer');secureSetView('customer');}
+      if(customerProfile){localStorage.setItem('orood_user_role','customer');localStorage.setItem('wafra-role','customer');secureSetView('customer');}
       else {state.view='customer-profile';ui.render();}
       return;
     }
@@ -1017,6 +1036,7 @@ export async function installEnhancements(ui) {
       if (realAuth && !auth.demo) { try { await signOut(); } catch {} }
       auth={role:null,user:null,profile:null,storeId:null,demo:false};
       localStorage.removeItem('wafra-role'); localStorage.removeItem('wafra-merchant-store');
+      localStorage.removeItem('orood_user_role');localStorage.removeItem('orood_merchant_session');localStorage.removeItem('wafra-started');state.customerAccountOpen=false;
       state.view='welcome'; ui.render(); return;
     }
     if (button.dataset.store) {
@@ -1121,18 +1141,21 @@ export async function installEnhancements(ui) {
       if (session) {
         const profile=await fetchProfile();
         auth.user=session.user; auth.profile=profile;
-        if (profile.role==='merchant') { await loadPublicData(); await loadMerchantWorkspace(); enterMerchantState(); }
+        if (profile.role==='merchant') { await loadPublicData(); await loadMerchantWorkspace(); persistMerchantSession(); enterMerchantState(); }
         else if (profile.role==='admin') { await loadPublicData(); await refreshPending(); state.view=/\/admin-portal-secret\/?$/.test(location.pathname)?'admin':'welcome'; }
         else { state.view=customerProfile?'customer':'customer-profile'; }
-      } else if (!draft) { state.view='welcome'; }
+      } else if (!draft && !returningUser) { state.view='welcome'; }
       if (state.view === 'customer') await loadPublicData();
     } catch (error) {
       console.warn('Supabase session setup failed:',error);
-      if (!draft) state.view='welcome';
+      if (!draft && !returningUser) state.view='welcome';
     }
     if(/\/admin-portal-secret\/?$/.test(location.pathname)&&auth.role!=='admin') state.view='admin-login';
   }
 
+  document.addEventListener('pointerdown',event=>{const fab=event.target.closest('.chat-fab');if(!fab)return;chatDragOrigin={x:event.clientX,y:event.clientY,left:fab.getBoundingClientRect().left,top:fab.getBoundingClientRect().top,fab};chatDragMoved=false;fab.setPointerCapture?.(event.pointerId);},{passive:true});
+  document.addEventListener('pointermove',event=>{if(!chatDragOrigin)return;const dx=event.clientX-chatDragOrigin.x,dy=event.clientY-chatDragOrigin.y;if(Math.hypot(dx,dy)<5)return;chatDragMoved=true;const fab=chatDragOrigin.fab,left=Math.max(4,Math.min(innerWidth-fab.offsetWidth-4,chatDragOrigin.left+dx)),top=Math.max(4,Math.min(innerHeight-fab.offsetHeight-4,chatDragOrigin.top+dy));fab.style.left=left+'px';fab.style.top=top+'px';fab.style.right='auto';fab.style.bottom='auto';},{passive:true});
+  document.addEventListener('pointerup',()=>{if(!chatDragOrigin)return;if(chatDragMoved){const r=chatDragOrigin.fab.getBoundingClientRect();localStorage.setItem('orood_chat_fab_position',JSON.stringify({left:r.left,top:r.top}));setTimeout(()=>{chatDragMoved=false;},400);}chatDragOrigin=null;},{passive:true});
   document.addEventListener('submit',onSubmit,true);
   document.addEventListener('click',onClick,true);
   document.addEventListener('change',onChange,true);
@@ -1145,7 +1168,7 @@ export async function installEnhancements(ui) {
   document.addEventListener('pointerup',event=>{if(bannerPointerX===null)return;const delta=event.clientX-bannerPointerX;bannerPointerX=null;if(Math.abs(delta)>42&&state.view==='customer'){suppressBannerClick=true;rotatePromo(delta<0);setTimeout(()=>{suppressBannerClick=false;},500);}},{passive:true});
   await bootstrap();
   await startRealtimeSync();
-  if(realAuth){try{const client=await createSupabaseClient(),{data}=await client.from('app_settings').select('setting_value').eq('setting_key','support_phone').maybeSingle();if(data?.setting_value){supportPhone=String(data.setting_value);ui.persistUnifiedData?.({settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});}}catch(error){console.warn('Could not load app settings:',error);}}
+  
   if(shouldShowSplash&&['welcome','customer','customer-profile'].includes(state.view)){splashNextView='welcome';state.view='splash';ui.render();}
 }
 

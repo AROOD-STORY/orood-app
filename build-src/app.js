@@ -24,7 +24,7 @@ let offers = [
  {id:'o7',storeId:'s6',title:'زيت زيتون بكر',description:'عصر على البارد، عبوة 1 لتر',old:8500,price:6500,qty:22,emoji:'🫒',active:true},
  {id:'o8',storeId:'s3',title:'حذاء رياضي',description:'مريح للمشي اليومي، مقاسات متنوعة',old:16000,price:9900,qty:2,emoji:'👟',active:true}
 ];
-try { const savedOffers=Array.isArray(unifiedStore?.offers)?unifiedStore.offers:JSON.parse(localStorage.getItem('oroud-demo-offers')||'null'); if(Array.isArray(savedOffers)) offers=unifiedStore&&Array.isArray(unifiedStore.offers)?savedOffers:[...savedOffers,...offers.filter(item=>!savedOffers.some(saved=>String(saved.id)===String(item.id)))]; } catch { localStorage.removeItem('oroud-demo-offers'); }
+try { const savedOffers=Array.isArray(unifiedStore?.offers)?unifiedStore.offers:JSON.parse(localStorage.getItem('oroud-demo-offers')||'null'); if(Array.isArray(savedOffers)) offers=savedOffers; } catch { localStorage.removeItem('oroud-demo-offers'); }
 let banners = [{title:'تخفيضات نهاية الأسبوع',target:'أسواق الخير',storeName:'أسواق الخير',description:'على اختياراتك اليومية',discount:50,storeId:'s1',active:true},{title:'أناقة لكل يوم',target:'أناقة ستايل',storeName:'أناقة ستايل',description:'اكتشف التشكيلة الجديدة',discount:35,storeId:'s3',active:true},{title:'قهوة الصباح بنصف السعر',target:'أسواق الخير',storeName:'أسواق الخير',description:'ابدأ يومك بتوفير ألذ',discount:50,storeId:'s1',active:false}];
 try { const savedBanners=Array.isArray(unifiedStore?.banners)?unifiedStore.banners:JSON.parse(localStorage.getItem('oroud-banners')||'null'); if(Array.isArray(savedBanners)) banners=savedBanners; } catch { localStorage.removeItem('oroud-banners'); }
 let favorites = new Set();
