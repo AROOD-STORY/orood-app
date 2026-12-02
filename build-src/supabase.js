@@ -141,7 +141,8 @@ export async function publishOffer(offer) {
 export async function saveOfferRecord(storeId, offer) {
   const supabase = await createSupabaseClient();
   const row = { store_id: storeId, title: offer.title, description: offer.description, category_name: offer.category || '', image_url: offer.imageUrl || null,
-    old_price: offer.old, new_price: offer.price, quantity_available: offer.qty, is_active: offer.qty > 0,
+    old_price: offer.old, new_price: offer.price, discount_percent: Math.max(0, Math.min(100, Math.round((1 - offer.price / offer.old) * 100))),
+    quantity_available: offer.qty, is_active: offer.qty > 0,
     expires_at: offer.expiresAt || null };
   return offer.dbId
     ? supabase.from('offers').update(row).eq('id', offer.dbId).select().single()

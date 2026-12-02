@@ -40,6 +40,7 @@ create table if not exists public.offers (
   image_url text,
   old_price numeric(12,2) not null check (old_price > 0),
   new_price numeric(12,2) not null check (new_price >= 0 and new_price < old_price),
+  discount_percent integer not null default 0 check (discount_percent between 0 and 100),
   quantity_available integer not null default 0 check (quantity_available >= 0),
   is_active boolean not null default true,
   created_at timestamptz not null default now()
