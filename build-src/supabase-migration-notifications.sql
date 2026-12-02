@@ -71,3 +71,17 @@ begin
 end $$;
 revoke all on function public.admin_review_store(uuid,text) from public;
 grant execute on function public.admin_review_store(uuid,text) to authenticated;
+
+-- Turn on live client updates for the unified app data tables.
+do $$
+declare v_table text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach v_table in array array['stores','offers','banners','app_notifications','app_settings'] loop
+      if to_regclass('public.' || v_table) is not null
+        and not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=v_table) then
+        execute format('alter publication supabase_realtime add table public.%I', v_table);
+      end if;
+    end loop;
+  end if;
+end $$;

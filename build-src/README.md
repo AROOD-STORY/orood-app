@@ -50,11 +50,11 @@ npm run android:apk
 
 لإنشاء AAB للنشر، افتح مجلد `android/` في Android Studio، ثم اختر **Build > Generate Signed Bundle / APK > Android App Bundle**. أنشئ keystore واحتفظ به وكلمة مروره في مكان آمن؛ يستخدم Google Play حزمة AAB موقّعة.
 
-التسجيل بحساب التاجر وإنشاء الملف هنا للمعاينة فقط، وكذلك حفظ العروض محلي في الذاكرة أثناء الجلسة. ربط الدخول والحفظ الفعليين ما زال يحتاج إعداد Supabase وسياسات RLS المناسبة.
+التسجيل بحساب التاجر وإنشاء الملف هنا للمعاينة فقط. تُحفظ بيانات المعاينة في `localStorage` تحت المفتاح الموحد `unified_orood_store` وتنتقل بين تبويبات المتصفح نفسه؛ الحفظ والمزامنة بين الأجهزة يتطلبان إعداد Supabase وسياسات RLS المناسبة.
 
 ## ربط Supabase والمصادقة الفعلية
 
-1. أنشئ مشروع Supabase ونفّذ `supabase-schema.sql` ثم `supabase-migration-otp-approval.sql` ثم `supabase-migration-notifications.sql` في SQL Editor. يضيف الترحيل الأخير الإشعارات، رقم الدعم القابل للتعديل، رابط المنتج في البانرات، وتاريخ التفعيل.
+1. أنشئ مشروع Supabase ونفّذ `supabase-schema.sql` ثم `supabase-migration-otp-approval.sql` ثم `supabase-migration-notifications.sql` في SQL Editor. يضيف الترحيل الأخير الإشعارات، رقم الدعم القابل للتعديل، رابط المنتج في البانرات، تاريخ التفعيل، ويهيئ جداول المزامنة عبر Supabase Realtime.
 2. فعّل تأكيد البريد الإلكتروني في إعدادات Auth، واضبط قالب رسالة التسجيل ليحتوي `{{ .Token }}` حتى يرسل رمز OTP. إعداد SMTP مخصص مطلوب للتشغيل الفعلي خارج حدود الإرسال التجريبية لدى Supabase.
 3. في التطوير المحلي، ضع `VITE_SUPABASE_URL` و`VITE_SUPABASE_ANON_KEY` في ملف `.env.local`. للبناء عبر GitHub Actions، أضف القيمتين كـ Repository secrets بالاسمين نفسيهما. لا تضع `service_role` في الواجهة.
 4. أنشئ مستخدم المدير من Auth (مع تأكيد البريد)، ثم أنشئ ملفه وامنحه دور الإدارة من SQL Editor أو خادم موثوق:

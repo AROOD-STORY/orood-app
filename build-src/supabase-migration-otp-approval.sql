@@ -49,7 +49,7 @@ declare v_user_id uuid := (select auth.uid()); v_store_id uuid;
 begin
   if v_user_id is null then raise exception 'Authentication required'; end if;
   insert into public.profiles(id, role, name, email, phone_or_username, is_active)
-    select v_user_id, 'merchant', coalesce(nullif(p_name,''), auth.jwt()->'user_metadata'->>'full_name'), auth.jwt()->>'email', p_phone, true
+    select v_user_id, 'merchant', coalesce(nullif(auth.jwt()->'user_metadata'->>'full_name',''), nullif(p_name,'')), auth.jwt()->>'email', p_phone, true
     on conflict (id) do update set email = excluded.email, name = excluded.name, phone_or_username = excluded.phone_or_username
     where public.profiles.role = 'merchant';
   if not exists (select 1 from public.profiles where id=v_user_id and role='merchant') then raise exception 'Merchant profile required'; end if;

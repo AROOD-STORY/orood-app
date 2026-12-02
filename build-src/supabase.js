@@ -14,9 +14,9 @@ export async function createSupabaseClient() {
   return client;
 }
 
-export async function registerMerchant({ email, password, name, phone }) {
+export async function registerMerchant({ email, password, name, ownerName, phone }) {
   const supabase = await createSupabaseClient();
-  return supabase.auth.signUp({ email, password, options: { data: { full_name: name, phone_or_username: phone, role: 'merchant' } } });
+  return supabase.auth.signUp({ email, password, options: { data: { full_name: ownerName || name, store_name: name, phone_or_username: phone, role: 'merchant' } } });
 }
 export async function verifySignupOtp(email, token) {
   const supabase = await createSupabaseClient();
@@ -124,7 +124,7 @@ export async function deleteOfferRecord(offerId) {
 }
 export async function listPendingStores() {
   const supabase = await createSupabaseClient();
-  return supabase.from('stores').select('*, merchant:profiles!stores_merchant_id_fkey(email,phone_or_username)').eq('approval_status', 'pending_review').order('created_at', { ascending: true });
+  return supabase.from('stores').select('*, merchant:profiles!stores_merchant_id_fkey(name,email,phone_or_username)').eq('approval_status', 'pending_review').order('created_at', { ascending: true });
 }
 export async function reviewStoreApplication(storeId, decision) {
   const supabase = await createSupabaseClient();

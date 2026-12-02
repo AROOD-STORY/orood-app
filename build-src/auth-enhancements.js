@@ -5,7 +5,7 @@ import {
   reviewStoreApplication, updateOfferQuantity, saveOfferRecord, deleteOfferRecord, resendSignupOtp, updateMerchantStore,
   listBanners, saveBannerRecord, deleteBannerRecord, uploadPublicImage, updateAdminStore, deleteStoreRecord
 } from './supabase.js';
-import logoUrl from './logo.png';
+import logoUrl from './logo-splash.png';
 import { locations, locationOptions, findDistrict, distanceKm } from './locations.js';
 
 export async function installEnhancements(ui) {
@@ -25,9 +25,14 @@ export async function installEnhancements(ui) {
   let accountVersionTaps = 0;
   let accountVersionTimer = null;
   let merchantLocked = false;
-  let supportPhone=localStorage.getItem('oroud-support-phone')||'781858622';
-  let inbox=(()=>{try{return JSON.parse(localStorage.getItem('oroud-notifications')||'[]')}catch{return []}})();
-  const saveInbox=()=>localStorage.setItem('oroud-notifications',JSON.stringify(inbox));
+  const initialUnifiedData=ui.getUnifiedData?.()||{};
+  let supportPhone=initialUnifiedData.settings?.supportPhone||localStorage.getItem('oroud-support-phone')||'781858622';
+  let inbox=(()=>{try{return Array.isArray(initialUnifiedData.notifications)?initialUnifiedData.notifications:JSON.parse(localStorage.getItem('oroud-notifications')||'[]')}catch{return []}})();
+  let lastChatResults=[];
+  let onboardingGpsLabel='';
+  let locationPickerChanged=false;
+  const saveInbox=()=>{ui.persistUnifiedData?.({notifications:inbox,settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});};
+  ui.persistUnifiedData?.({notifications:inbox,settings:{...(initialUnifiedData.settings||{}),supportPhone}});
   const notify=(audience,title,message,storeId='')=>{const item={id:`n-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,audience,storeId:String(storeId||''),title,message,createdAt:new Date().toISOString(),read:false};inbox.unshift(item);saveInbox();return item;};
   let currentPosition = (() => { try { return JSON.parse(localStorage.getItem('oroud-location-coordinates') || 'null'); } catch { return null; } })();
   const offerFavorites = new Set((() => { try { return JSON.parse(localStorage.getItem('oroud-offer-favorites') || '[]'); } catch { return []; } })());
@@ -70,7 +75,7 @@ export async function installEnhancements(ui) {
   const approved = s => !s?.approvalStatus || (s.approvalStatus === 'approved' && s.isActive !== false);
   const expired = o => o.expiresAt && new Date(o.expiresAt).getTime() <= Date.now();
   const replaceOffers = next => { offers = next; ui.setOffers(next); };
-  const persistStores = () => { if (!realAuth) { try { localStorage.setItem('oroud-demo-stores',JSON.stringify(stores)); } catch(error) { console.warn('Could not cache stores locally:',error); } } };
+  const persistStores = () => { try { ui.persistStores?.(); } catch(error) { console.warn('Could not cache stores locally:',error); } };
   const replaceStores = next => { stores.splice(0, stores.length, ...next); persistStores(); };
   const clockLabel = value => {
     const [rawHour='08', minute='00'] = String(value || '08:00').slice(0,5).split(':');
@@ -97,11 +102,12 @@ export async function installEnhancements(ui) {
     if (!matches.length) select.innerHTML = '<option value="">لا توجد نتائج</option>';
   }
   function setCurrentLocation(locationData, label, regionId = '', districtName = '') {
-    if (!locationData) return;
-    currentPosition = { lat:Number(locationData.lat), lng:Number(locationData.lng), approximate:Boolean(locationData.approximate), regionId, districtName };
-    localStorage.setItem('oroud-location-coordinates',JSON.stringify(currentPosition));
+    if (locationData) {
+      currentPosition = { lat:Number(locationData.lat), lng:Number(locationData.lng), approximate:Boolean(locationData.approximate), regionId, districtName };
+      localStorage.setItem('oroud-location-coordinates',JSON.stringify(currentPosition));
+    } else { currentPosition=null;localStorage.removeItem('oroud-location-coordinates'); }
     localStorage.setItem('oroud-location',label);
-    stores.forEach(store=>{const km=distanceKm(currentPosition,{lat:store.latitude,lng:store.longitude});if(km!==null)store.km=km;});
+    if(currentPosition)stores.forEach(store=>{const km=distanceKm(currentPosition,{lat:store.latitude,lng:store.longitude});if(km!==null)store.km=km;});
     const button=document.querySelector('#locationButton');
     if (button) button.innerHTML=`${escapeHtml(label)} <span>⌄</span>`;
   }
@@ -114,6 +120,7 @@ export async function installEnhancements(ui) {
     const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000}));
     return {lat:position.coords.latitude,lng:position.coords.longitude,approximate:false};
   }
+  async function reverseGeocode(position){try{const params=new URLSearchParams({format:'jsonv2',lat:String(position.lat),lon:String(position.lng),zoom:'16','accept-language':'ar'});const response=await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('reverse geocoding unavailable');const data=await response.json(),address=data.address||{},city=address.city||address.town||address.village||address.municipality||address.state||'',district=address.suburb||address.neighbourhood||address.quarter||address.county||'';return [city,district].filter(Boolean).join(' · ')||data.display_name?.split(',').slice(0,2).join(' · ')||'';}catch{return '';}}
   function applyTheme(theme, persist = true) {
     document.documentElement.dataset.theme = theme;
     if (persist) localStorage.setItem('oroud-theme', theme);
@@ -159,6 +166,7 @@ export async function installEnhancements(ui) {
     const { data: storeRow, error: storeError } = await merchantStore(auth.user.id);
     if (storeError || !storeRow) throw storeError || new Error('لم نعثر على ملف متجر لهذا الحساب.');
     const store = asStore(storeRow);
+    stores.splice(0,stores.length,...stores.filter(item=>String(item.id)!==String(store.id)));
     stores.unshift(store);
     persistStores();
     notify('admin','طلب متجر جديد',`طلب ${store.name} بانتظار مراجعة الإدارة.`,store.id);
@@ -180,8 +188,8 @@ export async function installEnhancements(ui) {
   }
 
   async function completeMockApplication(application) {
-    const store = { id: `mock-${Date.now()}`, name: application.name, category: application.category,
-      area: application.area, description: application.description, latitude: Number(application.latitude),
+    const store = { id: `mock-${Date.now()}`, isDemo:true, name: application.name, category: application.category,
+      ownerName:application.ownerName||application.name, area: application.area, description: application.description, latitude: Number(application.latitude),
       longitude: Number(application.longitude), phone: application.phone, email: application.email,
       approvalStatus: 'pending_review', km: 0.45, rating: 0, isOpen: false, openTime:'08:00', closeTime:'23:00', color: '#123b32',
       logo: '🏪', offers: 0, hours: hoursText('08:00','23:00') };
@@ -275,7 +283,7 @@ export async function installEnhancements(ui) {
   function renderMerchantSignup() {
     const regions = locations.map(region => `<option value="${region.id}">${escapeHtml(region.name)}</option>`).join('');
     const districts = locations[0].districts.map(district => `<option value="${escapeHtml(district.name)}">${escapeHtml(district.name)}</option>`).join('');
-    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="merchant-entry">→ الرجوع</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>أنشئ ملف متجرك</h1><p>تحقق من بريدك أولاً، ثم يراجع المدير طلب الانضمام قبل ظهور المتجر للزبائن.</p><div class="form-grid"><div class="field"><label>اسم المتجر *</label><input name="name" required/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field"><label>البريد الإلكتروني *</label><input name="email" type="email" required autocomplete="email"/></div><div class="field"><label>كلمة المرور *</label><input name="password" type="password" minlength="8" required autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required placeholder="+967…"/></div><div class="field"><label>المنطقة الرئيسية</label><select name="region" id="signupRegion">${regions}</select></div><div class="field"><label>ابحث في الأحياء</label><input name="districtSearch" id="signupDistrictSearch" placeholder="ابحث عن الحي"/></div><div class="field"><label>الحي *</label><select name="district" id="signupDistrict" required>${districts}</select></div><div class="field full"><label>المعلم أو العنوان الدقيق *</label><input name="areaDetail" required placeholder="بجانب جولة كذا · شارع الستين"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint">إحداثيات الحي تقديرية؛ حدّد GPS للحصول على موقع دقيق.</p></div><div class="field full"><label>وصف المتجر</label><textarea name="description"></textarea></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">إرسال رمز التحقق إلى بريدي ←</button><small class="access-note">لن يُنشر المتجر قبل إدخال الرمز وموافقة المدير.</small></form></section>`;
+    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="merchant-entry">→ الرجوع</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>أنشئ ملف متجرك</h1><p>تحقق من بريدك أولاً، ثم يراجع المدير طلب الانضمام قبل ظهور المتجر للزبائن.</p><div class="form-grid"><div class="field full"><label>اسم صاحب المتجر *</label><input name="ownerName" required maxlength="80" autocomplete="name" placeholder="الاسم الكامل لصاحب الطلب"/></div><div class="field"><label>اسم المتجر *</label><input name="name" required/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field"><label>البريد الإلكتروني *</label><input name="email" type="email" required autocomplete="email"/></div><div class="field"><label>كلمة المرور *</label><input name="password" type="password" minlength="8" required autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required placeholder="+967…"/></div><div class="field"><label>المنطقة الرئيسية</label><select name="region" id="signupRegion">${regions}</select></div><div class="field"><label>ابحث في الأحياء</label><input name="districtSearch" id="signupDistrictSearch" placeholder="ابحث عن الحي"/></div><div class="field"><label>الحي *</label><select name="district" id="signupDistrict" required>${districts}</select></div><div class="field full"><label>المعلم أو العنوان الدقيق *</label><input name="areaDetail" required placeholder="بجانب جولة كذا · شارع الستين"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint">إحداثيات الحي تقديرية؛ حدّد GPS للحصول على موقع دقيق.</p></div><div class="field full"><label>وصف المتجر</label><textarea name="description"></textarea></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">إرسال رمز التحقق إلى بريدي ←</button><small class="access-note">لن يُنشر المتجر قبل إدخال الرمز وموافقة المدير.</small></form></section>`;
   }
 
   function renderOtp() {
@@ -300,7 +308,7 @@ export async function installEnhancements(ui) {
     nav.innerHTML = links.map(([icon,label,action]) => `<button class="${current===action?'active':''}" aria-current="${current===action?'page':'false'}" data-customer-nav="${action}"><b>${icon}</b>${label}</button>`).join('');
   }
 
-  function renderSplash(){app.innerHTML=`<section class="splash-screen" aria-label="عروض"><div class="splash-glow"></div><svg class="splash-mark" viewBox="0 0 120 120" role="img" aria-label="شعار عروض"><path d="M20 78 C30 38 46 38 58 78 S86 118 100 58 M25 90 C42 67 68 67 95 90"/><circle cx="60" cy="28" r="7"/></svg><img class="splash-logo" src="${logoUrl}" alt="عروض"/><div class="splash-word">عروض</div></section>`;setTimeout(()=>{sessionStorage.setItem('oroud-splash-shown','1');if(state.view==='splash'){state.view=splashNextView;ui.render();}},2200);}
+  function renderSplash(){app.innerHTML=`<section class="splash-screen" aria-label="عروض"><div class="splash-glow"></div><img class="splash-logo" src="${logoUrl}" alt="شعار عروض"/></section>`;setTimeout(()=>{sessionStorage.setItem('oroud-splash-shown','1');if(state.view==='splash'){state.view=splashNextView;ui.render();}},2200);}
 
   function storeCard(store) {
     if (!approved(store)) return '';
@@ -324,7 +332,7 @@ export async function installEnhancements(ui) {
 
   function renderCustomer() {
     ui.renderCustomerBase();
-    app.insertAdjacentHTML('beforeend',`<button type="button" class="chat-fab" data-open-chat aria-label="شات عروض">💬 <span>شات عروض</span></button>`);
+    app.insertAdjacentHTML('beforeend',`<button type="button" class="chat-fab" data-open-chat aria-label="الدعم والمساعدة"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a12 12 0 0 0-10 18.6L4 29l7.6-2A12 12 0 1 0 16 3Zm-6 12h12v2H10Zm2-5h8v2h-8Zm0 10h5v2h-5Z"/></svg></button>`);
     const greeting=app.querySelector('.welcome-row h1');
     if(greeting) greeting.innerHTML=`مرحباً، ${escapeHtml(customerProfile?.name||'بك')} <span>☀️</span>`;
     const hero=app.querySelector('.hero');
@@ -427,9 +435,10 @@ export async function installEnhancements(ui) {
 
   function renderAdmin() {
     ui.renderAdminBase();
+    app.querySelector('.page-heading')?.insertAdjacentHTML('beforeend','<button type="button" class="outline-button cleanup-demo-button" data-clean-demo>تنظيف البيانات التجريبية</button>');
     renderAdminBanners();
     const pending = realAuth ? pendingApplications : pendingMock();
-    const panel = `<section class="panel approval-panel"><div class="panel-heading"><div><h2>طلبات المتاجر</h2><p>مراجعة الطلبات قبل إظهار المتجر وعروضه للزبائن.</p></div><span class="category-badge">🔔 ${pending.length} قيد المراجعة</span></div>${pending.length ? pending.map(s=>`<article class="application-row"><div class="application-info"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.category||'')} · ${escapeHtml(s.area||'')}</small><small>${escapeHtml(s.email||'')} · ${escapeHtml(s.phone||'')}</small></div><div class="application-actions"><button class="primary-button" data-review-store="${escapeHtml(String(s.id))}" data-decision="approved">موافقة</button><button class="mini-action reject-button" data-review-store="${escapeHtml(String(s.id))}" data-decision="rejected">رفض</button></div></article>`).join('') : '<div class="empty-state">لا توجد طلبات جديدة. ستظهر الطلبات هنا بعد تأكيد البريد.</div>'}</section>`;
+     const panel = `<section class="panel approval-panel"><div class="panel-heading"><div><h2>طلبات المتاجر بانتظار الموافقة</h2><p>مراجعة الطلبات قبل إظهار المتجر وعروضه للزبائن.</p></div><span class="category-badge">🔔 ${pending.length} قيد المراجعة</span></div>${pending.length ? pending.map(s=>`<article class="application-row"><div class="application-info"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.category||'')} · ${escapeHtml(s.area||'')}</small><small>صاحب المتجر: ${escapeHtml(s.ownerName||'غير محدد')} · ${escapeHtml(s.email||'')} · ${escapeHtml(s.phone||'')}</small></div><div class="application-actions"><button class="primary-button" data-review-store="${escapeHtml(String(s.id))}" data-decision="approved">موافق / اعتماد المتجر</button><button class="mini-action reject-button" data-review-store="${escapeHtml(String(s.id))}" data-decision="rejected">رفض</button></div></article>`).join('') : '<div class="empty-state">لا توجد طلبات جديدة. ستظهر الطلبات هنا بعد تأكيد البريد.</div>'}</section>`;
     app.insertAdjacentHTML('afterbegin', panel);
     const suspended=stores.filter(store=>store.approvalStatus==='suspended');
     if(suspended.length) app.insertAdjacentHTML('afterbegin',`<section class="panel approval-panel"><div class="panel-heading"><div><h2>المتاجر الموقوفة</h2><p>يمكن إعادة تفعيل المتجر بعد المراجعة.</p></div></div>${suspended.map(store=>`<article class="application-row"><div class="application-info"><strong>${escapeHtml(store.name)}</strong><small>${escapeHtml(store.area)}</small></div><button class="primary-button" data-review-store="${escapeHtml(String(store.id))}" data-decision="approved">إعادة التفعيل</button></article>`).join('')}</section>`);
@@ -437,8 +446,11 @@ export async function installEnhancements(ui) {
     if(activeStores.length) app.insertAdjacentHTML('beforeend',`<section class="panel approval-panel"><div class="panel-heading"><div><h2>إدارة المتاجر المعتمدة</h2><p>تاريخ التفعيل ومدة الاشتراك، وإيقاف المتجر أو التواصل معه.</p></div></div>${activeStores.map(store=>{const since=store.activatedAt?new Date(store.activatedAt):null,days=since?Math.max(0,Math.floor((Date.now()-since.getTime())/86400000)):0;return `<article class="application-row"><div class="application-info"><strong>${escapeHtml(store.name)}</strong><small>${escapeHtml(store.area)}</small><small>تاريخ التفعيل: ${since?since.toISOString().slice(0,10):'غير مسجل'} · ${days} يوم</small></div><div class="application-actions"><button class="mini-action" data-store-notice="${escapeHtml(String(store.id))}">إرسال إشعار للمتجر</button><button class="mini-action reject-button" data-review-store="${escapeHtml(String(store.id))}" data-decision="suspended">إيقاف المتجر</button></div></article>`;}).join('')}</section>`);
     app.querySelectorAll('button[data-edit-store]').forEach(editButton=>{const row=editButton.closest('tr'),store=getStore(editButton.dataset.editStore),cell=row?.lastElementChild;if(!store||!cell)return;const decision=store.approvalStatus==='suspended'?'approved':'suspended';cell.innerHTML=`<div class="admin-store-actions"><button class="mini-action" data-admin-store-action="edit" data-store-id="${escapeHtml(String(store.id))}">تعديل</button><button class="mini-action" data-review-store="${escapeHtml(String(store.id))}" data-decision="${decision}">${decision==='approved'?'إعادة التفعيل':'إيقاف مؤقت'}</button><button class="mini-action reject-button" data-admin-store-action="delete" data-store-id="${escapeHtml(String(store.id))}">حذف</button></div>`;});
     app.querySelectorAll('.application-row').forEach(row=>{const review=row.querySelector('[data-review-store]'),actions=row.querySelector('.application-actions');if(review&&actions&&!actions.querySelector('[data-admin-store-action="delete"]'))actions.insertAdjacentHTML('beforeend',`<button class="mini-action" data-admin-store-action="edit" data-store-id="${escapeHtml(review.dataset.reviewStore)}">تعديل الطلب</button><button class="mini-action reject-button" data-admin-store-action="delete" data-store-id="${escapeHtml(review.dataset.reviewStore)}">حذف الطلب</button>`);});
-    app.insertAdjacentHTML('beforeend',`<section class="panel admin-messages-panel"><div class="panel-heading"><div><h2>الإشعارات والدعم</h2><p>أرسل إعلاناً عاماً أو إشعاراً خاصاً لمتجر.</p></div></div><form id="adminNoticeForm" class="form-grid"><div class="field"><label>الجمهور</label><select name="audience"><option value="all">الجميع</option><option value="customer">الزبائن</option><option value="merchant">تاجر محدد</option></select></div><div class="field"><label>المتجر (للإشعار الخاص)</label><select name="storeId">${stores.map(s=>`<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name)}</option>`).join('')}</select></div><div class="field full"><label>عنوان الإشعار</label><input name="title" required maxlength="80" placeholder="تخفيضات كبرى"/></div><div class="field full"><label>الرسالة</label><textarea name="message" required maxlength="500" placeholder="اكتب رسالة واضحة ومختصرة"></textarea></div><button class="primary-button wide-button" type="submit">إرسال الإشعار</button></form><form id="supportPhoneForm" class="support-phone-form"><div class="field"><label>رقم خدمة العملاء</label><input name="phone" type="tel" inputmode="tel" required value="${escapeHtml(supportPhone)}"/></div><button class="outline-button" type="submit">حفظ رقم الدعم</button></form></section>`);
+    const noticeStores=stores.filter(store=>store.approvalStatus!=='pending_review'&&store.approvalStatus!=='rejected');
+    app.insertAdjacentHTML('beforeend',`<section class="panel admin-messages-panel"><div class="panel-heading"><div><h2>الإشعارات والدعم</h2><p>اختر الزبائن أو متاجر بعينها؛ يمكن تحديد عدة متاجر لإشعار الفواتير.</p></div></div><form id="adminNoticeForm" class="form-grid"><div class="field full"><label>جهة الإرسال</label><select name="audience"><option value="customer">الجمهور (الزبائن فقط)</option><option value="merchant">المتاجر</option></select></div><div class="field full" id="noticeStoresField" hidden><label>المتاجر المستهدفة</label><div class="notice-store-picker"><label class="notice-store-option notice-store-all"><input type="checkbox" id="selectAllNoticeStores"/> تحديد كل المتاجر</label>${noticeStores.map(store=>`<label class="notice-store-option"><input type="checkbox" name="storeIds" value="${escapeHtml(String(store.id))}"/> ${escapeHtml(store.name)} <small>${escapeHtml(store.area||'')}</small></label>`).join('')||'<small>لا توجد متاجر متاحة للإشعار.</small>'}</div></div><div class="field full"><label>عنوان الإشعار</label><input name="title" required maxlength="80" placeholder="تذكير تسديد الاشتراك"/></div><div class="field full"><label>الرسالة</label><textarea name="message" required maxlength="500" placeholder="اكتب رسالة واضحة ومختصرة"></textarea></div><button class="primary-button wide-button" type="submit">إرسال الإشعار</button></form><form id="supportPhoneForm" class="support-phone-form"><div class="field"><label>رقم خدمة العملاء</label><input name="phone" type="tel" inputmode="tel" required value="${escapeHtml(supportPhone)}"/></div><button class="outline-button" type="submit">حفظ رقم الدعم</button></form></section>`);
   }
+
+  async function cleanupDemoData(){const seededStoreIds=new Set(['s1','s2','s3','s4','s5','s6']);const removedStores=stores.filter(store=>seededStoreIds.has(String(store.id))||store.isDemo===true||String(store.id).startsWith('mock-')),removedIds=new Set(removedStores.map(store=>String(store.id)));const removeOfferIds=new Set(offers.filter(offer=>/^o[1-8]$/.test(String(offer.id))||String(offer.id).startsWith('mock-')||offer.isDemo===true||removedIds.has(String(offer.storeId))).map(offer=>String(offer.id)));if(!removedIds.size&&!removeOfferIds.size){showToast('لا توجد بيانات تجريبية لإزالتها.');return;}stores.splice(0,stores.length,...stores.filter(store=>!removedIds.has(String(store.id))));replaceOffers(offers.filter(offer=>!removeOfferIds.has(String(offer.id))));ui.setBanners((ui.getBanners()||[]).filter(banner=>!removedIds.has(String(banner.storeId))));pendingApplications=pendingApplications.filter(store=>!removedIds.has(String(store.id)));inbox=inbox.filter(item=>!removedIds.has(String(item.storeId)));persistStores();saveInbox();if(realAuth)await loadPublicData();ui.render();showToast('تم حذف المتاجر والعروض التجريبية.');}
 
   function editAdminStore(store){openModal('تعديل بيانات المتجر',`<div class="form-grid"><div class="field"><label>اسم المتجر</label><input name="storeName" value="${escapeHtml(store.name)}" required/></div><div class="field"><label>الفئة</label><input name="storeCategory" value="${escapeHtml(store.category)}" required/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" value="${escapeHtml(store.area)}" required/></div><div class="field full"><label>رقم التواصل</label><input name="storePhone" value="${escapeHtml(store.phone||'')}"/></div><div class="field full"><label>الوصف</label><textarea name="storeDescription">${escapeHtml(store.description||'')}</textarea></div></div>`,async()=>{const root=document.querySelector('#modalRoot .modal-content'),changes={name:root.querySelector('[name="storeName"]').value.trim(),category:root.querySelector('[name="storeCategory"]').value.trim(),area:root.querySelector('[name="storeArea"]').value.trim(),phone:root.querySelector('[name="storePhone"]').value.trim(),description:root.querySelector('[name="storeDescription"]').value.trim()};if(!changes.name||!changes.category||!changes.area){showToast('أكمل اسم المتجر وفئته وعنوانه.');return false;}if(realAuth){const {error}=await updateAdminStore(store.dbId||store.id,changes);if(error)throw error;}Object.assign(store,changes);persistStores();ui.render();showToast('تم تحديث بيانات المتجر.');return true;});}
 
@@ -466,12 +478,14 @@ export async function installEnhancements(ui) {
     applyTheme(document.documentElement.dataset.theme || 'light', false);
   }
 
-  function visibleNotices(){const role=auth.role||'customer',storeId=auth.storeId||state.merchantStoreId;return inbox.filter(item=>item.audience==='all'||item.audience===role||(role==='merchant'&&item.audience==='merchant'&&item.storeId===String(storeId)));}
+  function visibleNotices(){const role=auth.role||'customer',storeId=String(auth.storeId||state.merchantStoreId||'');return inbox.filter(item=>item.audience==='all'||(role==='customer'&&item.audience==='customer')||(role==='merchant'&&item.audience==='merchant'&&String(item.storeId)===storeId));}
   async function publishNotice(audience,title,message,storeId=''){const local=notify(audience,title,message,storeId);if(realAuth&&!auth.demo&&auth.user){try{const client=await createSupabaseClient();const {data,error}=await client.from('app_notifications').insert({audience,store_id:storeId||null,title,message}).select('id,created_at').single();if(error)throw error;if(data){local.id=data.id;local.createdAt=data.created_at;saveInbox();}}catch(error){showToast(`تعذّر مزامنة الإشعار: ${errorText(error)}`);}}}
   async function openNotifications(){if(auth.role==='admin'){openModal('طلبات المتاجر الجديدة',pendingApplications.map(s=>`<article class="application-row"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.email||'')} · ${escapeHtml(s.area||'')}</small></article>`).join('')||'<div class="empty-state">لا توجد طلبات معلقة.</div>',()=>true);return;}let items=visibleNotices();if(realAuth){try{const client=await createSupabaseClient(),{data,error}=await client.from('app_notifications').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;const role=auth.role||'customer',known=new Set(items.map(item=>String(item.id))),remote=(data||[]).filter(row=>(row.audience==='all'||row.audience===role)&&!known.has(String(row.id))).map(row=>({id:row.id,audience:row.audience,storeId:row.store_id||'',title:row.title,message:row.message,createdAt:row.created_at,read:false}));items=[...items,...remote];inbox.push(...remote);}catch(error){console.warn('Could not fetch notifications:',error);}}items.forEach(item=>item.read=true);saveInbox();openModal('الإشعارات',items.length?items.map(item=>`<article class="notice-row"><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.message)}</p><small>${new Date(item.createdAt).toLocaleString('ar-YE')}</small></article>`).join(''):'<div class="empty-state">لا توجد إشعارات جديدة.</div>',()=>true);}
 
-  function chatReply(raw){const q=raw.trim().toLocaleLowerCase('ar');if(!q)return 'اكتب سؤالك وسأبحث لك في المتاجر والعروض.';if(q.includes('سجّل')||q.includes('متجري')||q.includes('متجر جديد'))return 'لإنشاء ملف متجر، افتح «حسابي» ثم «بوابة التجار»، وأكمل البريد ورمز التحقق وبيانات المتجر. سيبقى الطلب قيد المراجعة حتى موافقة الإدارة.';if(q.includes('منطق')||q.includes('موقع'))return 'لتغيير منطقتك، اضغط اسم موقعك في أعلى الصفحة واختر المنطقة ثم الحي، أو حدّد الموقع عبر GPS.';if(q.includes('تواصل')||q.includes('واتساب'))return 'افتح بطاقة العرض ثم اضغط «تواصل مع المتجر واتساب» لإرسال رسالة جاهزة لصاحب المتجر.';if(q.includes('أفضل')||q.includes('العروض')){const top=offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))).sort((a,b)=>(1-b.price/b.old)-(1-a.price/a.old));return `هذه أبرز العروض النشطة حالياً:<div class="chat-results">${top.slice(0,5).map(offerCard).join('')||'<p>لا توجد عروض نشطة الآن.</p>'}</div>`;}const matches=offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))&&`${o.title} ${o.description} ${o.category} ${getStore(o.storeId)?.name||''}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));if(matches.length)return `وجدت ${matches.length} عرضاً مناسباً:<div class="chat-results">${matches.slice(0,5).map(offerCard).join('')}</div>`;const storesFound=stores.filter(s=>approved(s)&&`${s.name} ${s.category} ${s.area}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));if(storesFound.length)return `قد تناسبك هذه المتاجر: ${storesFound.slice(0,5).map(s=>`<button class="global-search-result" data-store="${escapeHtml(String(s.id))}"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.area)}</small></button>`).join('')}`;return 'لم أجد نتيجة مطابقة الآن. جرّب اسم منتج أو فئة أخرى، أو تواصل مع الدعم.';}
-  function openChat(){openModal('شات عروض',`<div class="chat-window"><div class="chat-suggestions"><button type="button" data-chat-prompt="كيف أسجّل متجري؟">كيف أسجّل متجري؟</button><button type="button" data-chat-prompt="أين أجد أفضل العروض؟">أين أجد أفضل العروض؟</button><button type="button" data-chat-prompt="كيف أتواصل مع صاحب العرض؟">كيف أتواصل مع صاحب العرض؟</button><button type="button" data-chat-prompt="كيف أغير منطقتي؟">كيف أغير منطقتي؟</button></div><div class="chat-thread" id="chatThread"><p class="chat-message assistant">أهلاً بك! أستطيع مساعدتك في العثور على المنتجات والمتاجر القريبة.</p></div><form id="chatForm" class="chat-input"><input name="question" placeholder="اسأل عن منتج أو خدمة..." autocomplete="off"/><button class="primary-button" type="submit">إرسال</button></form><div class="support-inline"><strong>خدمة العملاء</strong><a href="https://wa.me/967${supportPhone.replace(/\D/g,'').replace(/^967/,'')}" target="_blank" rel="noopener">واتساب ${escapeHtml(supportPhone)}</a><a href="tel:${escapeHtml(supportPhone)}">اتصال</a></div></div>`,()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');document.querySelector('#modalRoot .modal')?.classList.add('chat-modal');}
+  function chatMatches(raw){const q=raw.trim().toLocaleLowerCase('ar');return offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))&&`${o.title} ${o.description} ${o.category} ${getStore(o.storeId)?.name||''} ${getStore(o.storeId)?.area||''}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));}
+  function chatReply(raw){const q=raw.trim().toLocaleLowerCase('ar');if(!q)return 'اكتب سؤالك وسأبحث لك في المتاجر والعروض.';if(q.includes('سجّل')||q.includes('متجري')||q.includes('متجر جديد'))return 'لإنشاء ملف متجر، افتح «حسابي» ثم «بوابة التجار»، وأكمل البريد ورمز التحقق وبيانات المتجر. سيبقى الطلب قيد المراجعة حتى موافقة الإدارة.';if(q.includes('منطق')||q.includes('موقع'))return 'لتغيير منطقتك، اضغط اسم موقعك في أعلى الصفحة واختر المنطقة والحي، أو حدّد موقعك عبر GPS.';if(q.includes('تواصل')||q.includes('واتساب'))return 'افتح بطاقة العرض ثم اضغط «تواصل مع المتجر واتساب» لإرسال رسالة جاهزة لصاحب المتجر.';if(q.includes('قريبة')||q.includes('مني')){const nearby=stores.filter(approved).sort((a,b)=>Number(a.km||999)-Number(b.km||999));return `أقرب المتاجر إليك:<div class="chat-results">${nearby.slice(0,5).map(s=>`<button class="global-search-result" data-store="${escapeHtml(String(s.id))}"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.area)} · ${Number(s.km||0).toFixed(1)} كم</small></button>`).join('')}</div>`;}let matches=chatMatches(raw);if(q.includes('أفضل')||q.includes('العروض'))matches=offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))).sort((a,b)=>(1-b.price/b.old)-(1-a.price/a.old));lastChatResults=matches;if(matches.length)return `وجدت ${matches.length} عرضاً مناسباً:<div class="chat-results">${matches.slice(0,4).map(offerCard).join('')}${matches.length>4?'<button type="button" class="outline-button" data-chat-show-all>عرض الكل</button>':''}</div>`;const storesFound=stores.filter(s=>approved(s)&&`${s.name} ${s.category} ${s.area}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));if(storesFound.length)return `قد تناسبك هذه المتاجر:<div class="chat-results">${storesFound.slice(0,5).map(s=>`<button class="global-search-result" data-store="${escapeHtml(String(s.id))}"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.area)}</small></button>`).join('')}</div>`;return 'لم أجد نتيجة مطابقة الآن. جرّب اسم منتج أو فئة أخرى، أو تواصل مع الدعم.';}
+  function supportWaUrl(){const raw=supportPhone.trim(),digits=raw.replace(/\D/g,''),international=raw.startsWith('+')?digits:digits.startsWith('00')?digits.slice(2):digits.startsWith('967')?digits:`967${digits.replace(/^0/,'')}`;return `https://wa.me/${international}`;}
+  function openChat(){const supportUrl=supportWaUrl();openModal('الدعم والمساعدة',`<div class="assistant-chat"><div class="chat-presence"><span class="chat-bot-icon">🤖</span><span><strong>الدعم والمساعدة</strong><small><i></i> متصل</small></span></div><div class="chat-tabs" role="tablist"><button type="button" class="active" data-chat-tab="assistant">المساعد الذكي</button><button type="button" data-chat-tab="support">خدمة العملاء</button></div><section class="chat-tab-panel" data-chat-panel="assistant"><div class="chat-thread" id="chatThread"><p class="chat-message assistant">أهلاً بك! اسأل عن منتج أو متجر، وسأبحث في العروض المتاحة.</p></div><form id="chatForm" class="chat-input"><input name="question" placeholder="ابحث عن منتج أو اسأل عن خدمة..." autocomplete="off"/><button class="primary-button" type="submit">إرسال</button></form><div class="chat-suggestions" aria-label="اقتراحات سريعة"><button type="button" data-chat-prompt="أفضل العروض اليوم">أفضل العروض اليوم</button><button type="button" data-chat-prompt="المتاجر القريبة مني">المتاجر القريبة مني</button><button type="button" data-chat-prompt="كيف أسجل متجري؟">كيف أسجل متجري؟</button><button type="button" data-chat-prompt="كيف أغير منطقتي؟">كيف أغير منطقتي؟</button></div></section><section class="chat-tab-panel" data-chat-panel="support" hidden><div class="support-contact-card"><span class="chat-bot-icon">🤖</span><strong>فريق خدمة العملاء</strong><p>نساعدك في الاستفسارات ومشكلات الحساب والعروض.</p><a class="primary-button wide-button" href="${supportUrl}?text=${encodeURIComponent('مرحباً، أحتاج مساعدة من فريق تطبيق عروض.')}" target="_blank" rel="noopener">تواصل مع خدمة العملاء عبر واتساب</a><a class="outline-button wide-button" href="${supportUrl}?text=${encodeURIComponent('مرحباً، أريد بدء محادثة جديدة مع دعم عروض.')}" target="_blank" rel="noopener">＋ محادثة جديدة</a></div></section></div>`,()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');document.querySelector('#modalRoot .modal')?.classList.add('chat-modal');}
 
   function renderMerchantLock() {
     app.innerHTML=`<section class="access-screen"><form id="merchantPinUnlockForm" class="access-card"><div class="access-icon">🔒</div><span class="welcome-kicker">حماية لوحة المتجر</span><h1>أدخل رمز القفل</h1><p>الرمز محمي على هذا الجهاز.</p><div class="field"><label>رمز PIN من 4 أرقام</label><input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">فتح لوحة المتجر</button><button type="button" class="outline-button wide-button" data-action="logout">تسجيل الخروج</button></form></section>`;
@@ -580,13 +594,13 @@ export async function installEnhancements(ui) {
     const latitude=Number(fields.namedItem('latitude').value)||district?.lat;
     const longitude=Number(fields.namedItem('longitude').value)||district?.lng;
     const application = {
-      name: fields.namedItem('name').value.trim(), category,
+      name: fields.namedItem('name').value.trim(), ownerName:fields.namedItem('ownerName').value.trim(), category,
       email: fields.namedItem('email').value.trim().toLowerCase(), password: fields.namedItem('password').value,
       phone: fields.namedItem('phone').value.trim(), area:`المكلا - ${district?.name || ''} · ${areaDetail}`,
       region:region.name, district:district?.name || '', addressDetail:areaDetail,
       description: fields.namedItem('description').value.trim(), latitude, longitude
     };
-    if (!application.name || !application.category || !application.email || application.password.length < 8 || !application.phone || !application.district || !areaDetail || !Number.isFinite(application.latitude) || !Number.isFinite(application.longitude)) throw new Error('أكمل الحقول المطلوبة، واكتب نشاطاً مخصصاً إن اخترت «أخرى».');
+    if (!application.name || !application.ownerName || !application.category || !application.email || application.password.length < 8 || !application.phone || !application.district || !areaDetail || !Number.isFinite(application.latitude) || !Number.isFinite(application.longitude)) throw new Error('أكمل الحقول المطلوبة، واكتب نشاطاً مخصصاً إن اخترت «أخرى».');
     signupDraft = { ...application }; delete signupDraft.password;
     state.pendingEmail = application.email;
     if (realAuth) {
@@ -617,7 +631,7 @@ export async function installEnhancements(ui) {
     const { data: storeId, error: applicationError } = await submitStoreApplication(signupDraft);
     if (applicationError) throw applicationError;
     sessionStorage.removeItem('wafra-signup-draft');
-    auth = { role: 'merchant', user: data.user, profile: { id: data.user.id, name: signupDraft.name, role: 'merchant', is_active: true }, storeId, demo: false };
+    auth = { role: 'merchant', user: data.user, profile: { id: data.user.id, name: signupDraft.ownerName||signupDraft.name, role: 'merchant', is_active: true }, storeId, demo: false };
     state.merchantStoreId = storeId;
     await loadPublicData();
     try { await loadMerchantWorkspace(); } catch (err) { console.warn(err); }
@@ -672,8 +686,12 @@ export async function installEnhancements(ui) {
     if (!realAuth) { pendingApplications = pendingMock(); return; }
     const { data, error } = await listPendingStores();
     if (error) throw error;
-    pendingApplications = (data || []).map(row => ({...asStore(row), email: row.merchant?.email || '', phone: row.phone_or_whatsapp || row.merchant?.phone_or_username || ''}));
+    pendingApplications = (data || []).map(row => ({...asStore(row), ownerName:row.merchant?.name||row.merchant?.full_name||'', email: row.merchant?.email || '', phone: row.phone_or_whatsapp || row.merchant?.phone_or_username || ''}));
   }
+
+  function installUnifiedStorageSync(){window.addEventListener('storage',event=>{if(event.key!=='unified_orood_store'||!event.newValue)return;try{const snapshot=JSON.parse(event.newValue);if(Array.isArray(snapshot.stores))stores.splice(0,stores.length,...snapshot.stores);if(Array.isArray(snapshot.offers)){offers=snapshot.offers;ui.setOffers(offers);}if(Array.isArray(snapshot.banners))ui.setBanners(snapshot.banners);if(Array.isArray(snapshot.notifications))inbox=snapshot.notifications;if(snapshot.settings?.supportPhone)supportPhone=String(snapshot.settings.supportPhone);if(auth.role==='admin')void refreshPending();ui.render();}catch(error){console.warn('Could not apply synchronized app data:',error);}});}
+
+  async function startRealtimeSync(){if(!realAuth)return;try{const client=await createSupabaseClient();let refreshTimer=0;const scheduleRefresh=()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{await loadPublicData();if(auth.role==='admin')await refreshPending();if(auth.role==='merchant'&&auth.user)await loadMerchantWorkspace();ui.render();},250);};client.channel('orood-unified-live-data').on('postgres_changes',{event:'*',schema:'public',table:'stores'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'offers'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'banners'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'app_notifications'},()=>{}).on('postgres_changes',{event:'*',schema:'public',table:'app_settings'},async()=>{try{const {data}=await client.from('app_settings').select('setting_value').eq('setting_key','support_phone').maybeSingle();if(data?.setting_value){supportPhone=String(data.setting_value);ui.persistUnifiedData?.({settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});}}catch{}}).subscribe();}catch(error){console.warn('Realtime sync is unavailable:',error);}}
 
   async function reviewApplication(storeId, decision) {
     const store = getStore(storeId) || pendingApplications.find(s=>String(s.id)===String(storeId));
@@ -720,7 +738,7 @@ export async function installEnhancements(ui) {
     if(durationHours<1||durationHours>720){showToast('مدة العرض يجب أن تكون بين ساعة و720 ساعة.');return false;}
     const file=field('image').files?.[0];
     if(file&&file.size>8*1024*1024){showToast('حجم الصورة يجب ألا يتجاوز 8 ميغابايت.');return false;}
-    const offer=existing||{id:`mock-offer-${Date.now()}`,storeId:auth.storeId||state.merchantStoreId,active:true,emoji:'🏷️'};
+    const offer=existing||{id:`mock-offer-${Date.now()}`,isDemo:!realAuth,storeId:auth.storeId||state.merchantStoreId,active:true,emoji:'🏷️'};
     const before={...offer};
     try {
       let imageUrl=field('imageUrl').value;
@@ -731,7 +749,7 @@ export async function installEnhancements(ui) {
       Object.assign(offer,{title,description:field('description').value.trim(),category:field('category').value,emoji:field('emoji').value,old:oldPrice,price,qty,durationHours,expiresAt:rawExpiry?new Date(rawExpiry).toISOString():new Date(Date.now()+durationHours*3600000).toISOString(),imageUrl,active:qty>0});
       if(realAuth){const {data,error}=await saveOfferRecord(auth.storeId||offer.storeId,offer);if(error)throw error;if(data){offer.dbId=data.id;offer.id=data.id;}}
       if(!existing)offers.unshift(offer);
-      syncStoreOfferCount(offer.storeId);ui.setOffers(offers);ui.render();if(!existing)await publishNotice('all','عرض جديد',`أضاف ${getStore(offer.storeId)?.name||'متجر'} عرضاً جديداً: ${offer.title}.`,offer.storeId);showToast(existing?'تم تحديث العرض.':'تم نشر العرض وظهر للزبائن.');return true;
+      syncStoreOfferCount(offer.storeId);ui.setOffers(offers);ui.render();if(!existing)await publishNotice('all','عرض جديد',`أضاف ${getStore(offer.storeId)?.name||'متجر'} عرضاً جديداً: ${offer.title}.`,offer.storeId);showToast(existing?'تم التعديل بنجاح':'تم نشر العرض وظهر للزبائن.');return true;
     }catch(error){if(existing)Object.assign(existing,before);showToast(`تعذّر حفظ العرض: ${errorText(error)}`);return false;}
   }
 
@@ -774,10 +792,10 @@ export async function installEnhancements(ui) {
     }
     if(form.id==='adminNoticeForm'||form.id==='storeNoticeForm'){
       event.preventDefault();event.stopImmediatePropagation();const audience=form.id==='adminNoticeForm'?form.elements.namedItem('audience').value:'merchant',storeId=form.elements.namedItem('storeId')?.value||'',title=form.elements.namedItem('title').value.trim(),message=form.elements.namedItem('message').value.trim();if(!title||!message){showToast('أدخل عنوان الإشعار ونصه.');return;}
-      try{await publishNotice(audience,title,message,audience==='merchant'?storeId:'');if(form.id==='storeNoticeForm')document.querySelector('#modalRoot').innerHTML='';else form.reset();showToast('تم إرسال الإشعار.');}catch(error){showToast(errorText(error));}return;
+      try{if(form.id==='adminNoticeForm'&&audience==='merchant'){const selected=[...form.querySelectorAll('input[name="storeIds"]:checked')].map(input=>input.value);if(!selected.length){showToast('اختر متجراً واحداً على الأقل لإرسال الإشعار.');return;}for(const id of selected)await publishNotice('merchant',title,message,id);}else await publishNotice(audience,title,message,audience==='merchant'?storeId:'');if(form.id==='storeNoticeForm')document.querySelector('#modalRoot').innerHTML='';else{form.reset();const field=document.querySelector('#noticeStoresField');if(field)field.hidden=true;}showToast('تم إرسال الإشعار.');}catch(error){showToast(errorText(error));}return;
     }
     if(form.id==='supportPhoneForm'){
-      event.preventDefault();event.stopImmediatePropagation();const phone=form.elements.namedItem('phone').value.trim();if(!/[0-9]{7,15}/.test(phone.replace(/\D/g,''))){showToast('أدخل رقم دعم صحيحاً.');return;}supportPhone=phone;localStorage.setItem('oroud-support-phone',phone);
+      event.preventDefault();event.stopImmediatePropagation();const phone=form.elements.namedItem('phone').value.trim();if(!/[0-9]{7,15}/.test(phone.replace(/\D/g,''))){showToast('أدخل رقم دعم صحيحاً.');return;}supportPhone=phone;ui.persistUnifiedData?.({settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});
       if(realAuth){try{const client=await createSupabaseClient(),{error}=await client.from('app_settings').upsert({setting_key:'support_phone',setting_value:phone},{onConflict:'setting_key'});if(error)throw error;}catch(error){showToast(`حُفظ الرقم محلياً، وتعذرت مزامنته: ${errorText(error)}`);return;}}
       showToast('تم تحديث رقم خدمة العملاء.');return;
     }
@@ -798,7 +816,8 @@ export async function installEnhancements(ui) {
       if(!Number.isFinite(gpsLat)||!Number.isFinite(gpsLng)){if(!district){setNotice(form,'يرجى اختيار المنطقة والحي أو تحديد موقعك عبر GPS.',true);return;}}
       const place=district||findDistrict(customerProfile?.districtName)||locations[0].districts[0];
       const locationData=Number.isFinite(gpsLat)&&Number.isFinite(gpsLng)?{lat:gpsLat,lng:gpsLng,approximate:false}:place;
-      setCurrentLocation(locationData,`المكلا - ${district?.name||'موقعي الحالي · GPS'}`,region.id,district?.name||'');
+      const locationLabel=Number.isFinite(gpsLat)?onboardingGpsLabel||`موقع دقيق · ${gpsLat.toFixed(4)}, ${gpsLng.toFixed(4)}`:`${region.name} - ${district.name}`;
+      setCurrentLocation(locationData,locationLabel,Number.isFinite(gpsLat)?'':region.id,Number.isFinite(gpsLat)?onboardingGpsLabel:district.name);
       customerProfile={name,age,role:'customer',regionId:region.id,districtName:district?.name||'GPS',location:currentPosition,savedAt:new Date().toISOString()};
       localStorage.setItem('oroud-customer-profile',JSON.stringify(customerProfile));
       localStorage.setItem('wafra-started','1');localStorage.setItem('wafra-role','customer');
@@ -838,14 +857,17 @@ export async function installEnhancements(ui) {
     if (!button) return;
     if(button.id==='onboardingGps'){
       event.preventDefault();event.stopImmediatePropagation();
-      try{const point=await getDeviceCoordinates(),form=document.querySelector('#customerProfileForm');form.elements.namedItem('latitude').value=point.lat;form.elements.namedItem('longitude').value=point.lng;showToast('تم تحديد موقعك؛ اضغط ابدأ التصفح للمتابعة.');}
+      try{const point=await getDeviceCoordinates(),form=document.querySelector('#customerProfileForm');form.elements.namedItem('latitude').value=point.lat;form.elements.namedItem('longitude').value=point.lng;onboardingGpsLabel=await reverseGeocode(point)||`موقع دقيق · ${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}`;showToast(`تم تحديد الموقع: ${onboardingGpsLabel}؛ اضغط ابدأ التصفح.`);}
       catch{showToast('تعذر تحديد الموقع. اختر المنطقة والحي من القائمة.');}return;
     }
     if(button.dataset.favoriteType){event.preventDefault();event.stopImmediatePropagation();favoriteView=button.dataset.favoriteType;ui.render();return;}
     if(button.hasAttribute('data-open-chat')){event.preventDefault();event.stopImmediatePropagation();openChat();return;}
     if(button.hasAttribute('data-open-notifications')){event.preventDefault();event.stopImmediatePropagation();await openNotifications();return;}
     if(button.hasAttribute('data-open-location')){event.preventDefault();event.stopImmediatePropagation();document.querySelector('#locationButton')?.click();return;}
+    if(button.dataset.chatTab){event.preventDefault();event.stopImmediatePropagation();document.querySelectorAll('[data-chat-tab]').forEach(tab=>tab.classList.toggle('active',tab===button));document.querySelectorAll('[data-chat-panel]').forEach(panel=>panel.hidden=panel.dataset.chatPanel!==button.dataset.chatTab);return;}
+    if(button.hasAttribute('data-chat-show-all')){event.preventDefault();event.stopImmediatePropagation();const thread=document.querySelector('#chatThread');if(thread&&lastChatResults.length)thread.insertAdjacentHTML('beforeend',`<div class="chat-results">${lastChatResults.map(offerCard).join('')}</div>`);button.remove();return;}
     if(button.dataset.chatPrompt){event.preventDefault();event.stopImmediatePropagation();const input=document.querySelector('#chatForm [name="question"]');if(input){input.value=button.dataset.chatPrompt;document.querySelector('#chatForm').requestSubmit();}return;}
+    if(button.hasAttribute('data-clean-demo')){event.preventDefault();event.stopImmediatePropagation();try{await cleanupDemoData();}catch(error){showToast(errorText(error));}return;}
     if(button.dataset.storeNotice){event.preventDefault();event.stopImmediatePropagation();const store=getStore(button.dataset.storeNotice);openModal(`إشعار إلى ${escapeHtml(store?.name||'المتجر')}`,`<form id="storeNoticeForm"><input type="hidden" name="storeId" value="${escapeHtml(String(button.dataset.storeNotice))}"/><div class="field"><label>العنوان</label><input name="title" required value="تنبيه اشتراك"/></div><div class="field"><label>نص الإشعار</label><textarea name="message" required placeholder="يرجى تسديد رسوم الاشتراك الشهري"></textarea></div><button type="submit" class="primary-button wide-button">إرسال للمتجر</button></form>`,()=>true);document.querySelector('#modalRoot .modal')?.classList.add('store-notice-modal');document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');return;}
     if(button.dataset.homeShortcut){event.preventDefault();event.stopImmediatePropagation();const shortcut=button.dataset.homeShortcut;if(shortcut==='nearest')state.sort='الأقرب';if(shortcut==='verified'){state.sort='الكل';showToast('تعرض الصفحة المتاجر المعتمدة فقط.');}if(shortcut==='discounts'){state.showAllOffers=true;}if(shortcut==='today'){state.showAllOffers=true;}ui.render();return;}
     if(button.dataset.favoriteOffer){event.preventDefault();event.stopImmediatePropagation();const id=String(button.dataset.favoriteOffer);offerFavorites.has(id)?offerFavorites.delete(id):offerFavorites.add(id);localStorage.setItem('oroud-offer-favorites',JSON.stringify([...offerFavorites]));ui.render();showToast(offerFavorites.has(id)?'أُضيف العرض إلى المفضلة.':'أُزيل العرض من المفضلة.');return;}
@@ -910,16 +932,21 @@ export async function installEnhancements(ui) {
       const regionOptions=locations.map(region=>`<option value="${region.id}" ${region.id===selectedRegion?'selected':''}>${escapeHtml(region.name)}</option>`).join('');
       const currentRegion=locations.find(region=>region.id===selectedRegion)||locations[0];
       const districtOptions=currentRegion.districts.map(district=>`<option value="${escapeHtml(district.name)}" ${district.name===selectedDistrict?'selected':''}>${escapeHtml(district.name)}</option>`).join('');
-      openModal('اختر موقعك', `<div class="location-picker"><div class="field"><label>1. المنطقة الرئيسية</label><select id="customerRegion">${regionOptions}</select></div><div class="field"><label>ابحث عن الحي</label><input id="customerDistrictSearch" placeholder="اكتب اسم الحي"/></div><div class="field"><label>2. الحي</label><select id="customerDistrict">${districtOptions}</select></div><p class="field-hint">مراكز الأحياء تقريبية. استخدم GPS لتحديد موقعك بدقة.</p><button type="button" class="outline-button wide-button" id="customerLocationGps">⌖ استخدم موقعي الحالي بدقة</button></div>`, () => {
+      locationPickerChanged=false;
+      openModal('اختر موقعك', `<div class="location-picker"><div class="field"><label>1. المنطقة الرئيسية</label><select id="customerRegion">${regionOptions}</select></div><div class="field"><label>ابحث عن الحي</label><input id="customerDistrictSearch" placeholder="اكتب اسم الحي"/></div><div class="field"><label>2. الحي</label><select id="customerDistrict">${districtOptions}</select></div><div class="field"><label>أو اكتب المدينة / الحي يدوياً</label><input id="customerPlaceName" maxlength="100" value="${escapeHtml(localStorage.getItem('oroud-location')||savedLocation||'')}" placeholder="مثال: درعا · البلد"/></div><p class="field-hint">مراكز الأحياء تقريبية. GPS يحفظ الإحداثيات ويجلب اسم المنطقة تلقائياً عند توفر الإنترنت.</p><button type="button" class="outline-button wide-button" id="customerLocationGps">⌖ استخدم موقعي الحالي بدقة</button></div>`, () => {
         const root=document.querySelector('#modalRoot'), region=locations.find(item=>item.id===root.querySelector('#customerRegion').value)||locations[0], district=region.districts.find(item=>item.name===root.querySelector('#customerDistrict').value);
-        if (!district) { showToast('اختر حياً من القائمة.'); return false; }
-        setCurrentLocation(district,`المكلا - ${district.name}`,region.id,district.name); ui.render(); showToast('تم تحديث موقعك.'); return true;
+         const existingLocation=localStorage.getItem('oroud-location')||savedLocation||'',manualValue=root.querySelector('#customerPlaceName')?.value.trim(),manual=manualValue&&manualValue!==existingLocation?manualValue:'';
+         if (!district&&!manual&&!existingLocation) { showToast('اختر حياً أو اكتب المدينة والحي يدوياً.'); return false; }
+         if(manual){currentPosition=null;localStorage.removeItem('oroud-location-coordinates');localStorage.setItem('oroud-location',manual);const button=document.querySelector('#locationButton');if(button)button.innerHTML=`${escapeHtml(manual)} <span>⌄</span>`;}
+         else if(!locationPickerChanged&&existingLocation){if(currentPosition)setCurrentLocation(currentPosition,existingLocation,currentPosition.regionId||'',currentPosition.districtName||'');else{localStorage.setItem('oroud-location',existingLocation);const button=document.querySelector('#locationButton');if(button)button.innerHTML=`${escapeHtml(existingLocation)} <span>⌄</span>`;}}
+         else if(district)setCurrentLocation(district,`${region.name} - ${district.name}`,region.id,district.name);
+         ui.render(); showToast('تم تحديث موقعك.'); return true;
       });
       return;
     }
     if (button.id === 'customerLocationGps') {
       event.preventDefault(); event.stopImmediatePropagation();
-      try { const gps=await getDeviceCoordinates(); setCurrentLocation(gps,'موقعي الحالي · GPS','', ''); document.querySelector('#modalRoot').innerHTML=''; ui.render(); showToast('تم تحديد موقعك بدقة.'); }
+      try { const gps=await getDeviceCoordinates();const place=await reverseGeocode(gps);const label=place||`موقع دقيق · ${gps.lat.toFixed(4)}, ${gps.lng.toFixed(4)}`;setCurrentLocation(gps,label,'',place);document.querySelector('#modalRoot').innerHTML=''; ui.render(); showToast(place?`تم تحديد موقعك: ${place}`:'حُفظت إحداثيات موقعك بدقة.'); }
       catch { showToast('تعذر تحديد الموقع. اختر المنطقة والحي يدوياً.'); }
       return;
     }
@@ -1023,11 +1050,15 @@ export async function installEnhancements(ui) {
       event.preventDefault(); event.stopImmediatePropagation();
       const existing=button.dataset.edit ? offers.find(o=>String(o.id)===String(button.dataset.edit)) : null;
       openModal(existing?'تعديل العرض':'إضافة عرض جديد',offerForm(existing),()=>saveOffer(document.querySelector('#modalRoot .modal-content'),existing));
-      const modal=document.querySelector('#modalRoot .modal');modal?.classList.add('scroll-form-modal');const save=document.querySelector('#modalRoot #modalSave');if(save)save.textContent=existing?'حفظ التعديلات':'إضافة ونشر العرض';
+      const modal=document.querySelector('#modalRoot .modal');modal?.classList.add('scroll-form-modal');const save=document.querySelector('#modalRoot #modalSave');if(save)save.textContent=existing?'تم':'إضافة ونشر العرض';
     }
   }
 
   function onChange(event) {
+    if(event.target.id==='customerRegion'||event.target.id==='customerDistrict'){locationPickerChanged=true;}
+    if(event.target.name==='audience'&&event.target.form?.id==='adminNoticeForm'){const field=document.querySelector('#noticeStoresField');if(field)field.hidden=event.target.value!=='merchant';return;}
+    if(event.target.id==='selectAllNoticeStores'){document.querySelectorAll('#noticeStoresField input[name="storeIds"]').forEach(input=>input.checked=event.target.checked);return;}
+    if(event.target.name==='storeIds'){const boxes=[...document.querySelectorAll('#noticeStoresField input[name="storeIds"]')],all=document.querySelector('#selectAllNoticeStores');if(all)all.checked=boxes.length>0&&boxes.every(input=>input.checked);return;}
     if (event.target.id === 'signupCategory') {
       const custom = event.target.form?.querySelector('[data-custom-category]');
       if (custom) { custom.hidden=event.target.value!=='__custom__'; custom.querySelector('input').required=event.target.value==='__custom__'; }
@@ -1107,12 +1138,14 @@ export async function installEnhancements(ui) {
   document.addEventListener('change',onChange,true);
   document.addEventListener('input',onInput,true);
   document.addEventListener('change',onImageChange,true);
+  installUnifiedStorageSync();
   setInterval(()=>document.querySelectorAll('[data-countdown]').forEach(el=>{el.textContent=formatRemaining(el.dataset.expiry)}),1000);
   setInterval(()=>{ if (state.view === 'customer') rotatePromo(true); },5000);
   document.addEventListener('pointerdown',event=>{if(event.target.closest('.hero'))bannerPointerX=event.clientX;},{passive:true});
   document.addEventListener('pointerup',event=>{if(bannerPointerX===null)return;const delta=event.clientX-bannerPointerX;bannerPointerX=null;if(Math.abs(delta)>42&&state.view==='customer'){suppressBannerClick=true;rotatePromo(delta<0);setTimeout(()=>{suppressBannerClick=false;},500);}},{passive:true});
   await bootstrap();
-  if(realAuth){try{const client=await createSupabaseClient(),{data}=await client.from('app_settings').select('setting_value').eq('setting_key','support_phone').maybeSingle();if(data?.setting_value){supportPhone=String(data.setting_value);localStorage.setItem('oroud-support-phone',supportPhone);}}catch(error){console.warn('Could not load app settings:',error);}}
+  await startRealtimeSync();
+  if(realAuth){try{const client=await createSupabaseClient(),{data}=await client.from('app_settings').select('setting_value').eq('setting_key','support_phone').maybeSingle();if(data?.setting_value){supportPhone=String(data.setting_value);ui.persistUnifiedData?.({settings:{...(ui.getUnifiedData?.()?.settings||{}),supportPhone}});}}catch(error){console.warn('Could not load app settings:',error);}}
   if(shouldShowSplash&&['welcome','customer','customer-profile'].includes(state.view)){splashNextView='welcome';state.view='splash';ui.render();}
 }
 

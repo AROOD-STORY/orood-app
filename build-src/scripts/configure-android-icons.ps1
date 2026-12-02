@@ -2,8 +2,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$iconPath = Join-Path $projectRoot 'icon.png'
-if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) { throw 'icon.png is missing from the project root.' }
+$iconPath = Join-Path $projectRoot 'app-icon.png'
+if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) { throw 'app-icon.png is missing from the project root.' }
 
 $iconSource = [System.Drawing.Image]::FromFile($iconPath)
 $densitySizes = [ordered]@{
@@ -56,4 +56,4 @@ try {
   }
 } finally { $iconSource.Dispose() }
 
-Write-Output 'Android launcher icons generated from icon.png.'
+Write-Output 'Android launcher icons generated from app-icon.png.'
