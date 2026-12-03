@@ -92,9 +92,15 @@ export async function listApprovedStores() {
   const supabase = await createSupabaseClient();
   return supabase.from('stores').select('*').eq('approval_status', 'approved').eq('is_active', true).order('created_at', { ascending: false });
 }
-export async function listActiveOffers() {
+export async function listAllStores() {
   const supabase = await createSupabaseClient();
-  return supabase.from('offers').select('*, stores(*)').eq('is_active', true).gt('quantity_available', 0).order('created_at', { ascending: false });
+  return supabase.from('stores').select('*').order('created_at', { ascending: false });
+}
+export async function listActiveOffers(admin = false) {
+  const supabase = await createSupabaseClient();
+  let query = supabase.from('offers').select('*, stores(*)').order('created_at', { ascending: false });
+  if (!admin) query = query.eq('is_active', true).gt('quantity_available', 0);
+  return query;
 }
 export async function listBanners(admin = false) {
   const supabase = await createSupabaseClient();

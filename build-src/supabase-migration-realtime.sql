@@ -8,7 +8,7 @@ begin
     return;
   end if;
 
-  foreach table_name in array array['stores', 'offers', 'banners', 'app_notifications'] loop
+  foreach table_name in array array['stores', 'offers', 'banners', 'app_notifications', 'notifications'] loop
     if to_regclass(format('public.%I', table_name)) is not null
        and not exists (
          select 1 from pg_publication_tables
