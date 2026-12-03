@@ -52,6 +52,10 @@ export async function currentProfile() {
   if (userError || !user) return { data: null, error: userError };
   return supabase.from('profiles').select('id,role,name,email,phone_or_username,is_active').eq('id', user.id).single();
 }
+export async function claimAdminProfile() {
+  const supabase = await createSupabaseClient();
+  return supabase.rpc('claim_admin_profile');
+}
 export async function merchantStore(userId) {
   const supabase = await createSupabaseClient();
   return supabase.from('stores').select('*').eq('merchant_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle();

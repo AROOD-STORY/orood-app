@@ -1,6 +1,6 @@
 import {
   isSupabaseConfigured, createSupabaseClient, registerMerchant, verifySignupOtp,
-  submitStoreApplication, signIn, signOut, currentProfile, merchantStore,
+  submitStoreApplication, signIn, signOut, currentProfile, claimAdminProfile, merchantStore,
   merchantOffers, listApprovedStores, listActiveOffers, listPendingStores,
   reviewStoreApplication, updateOfferQuantity, saveOfferRecord, deleteOfferRecord, resendSignupOtp, updateMerchantStore,
   listBanners, saveBannerRecord, deleteBannerRecord, uploadPublicImage, updateAdminStore, deleteStoreRecord
@@ -30,8 +30,6 @@ export async function installEnhancements(ui) {
   let storeDetailContext = null;
   let storeDetailFilter = 'all';
   let searchMode = 'stores';
-  let accountVersionTaps = 0;
-  let accountVersionTimer = null;
   let merchantLocked = false;
   const initialUnifiedData=ui.getUnifiedData?.()||{};
 
@@ -321,7 +319,7 @@ export async function installEnhancements(ui) {
   function renderMerchantSignup() {
     const oauthEmail=auth.user?.email||'';
     const isOAuth=merchantOAuthPending&&Boolean(auth.user);
-    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="customer">→ رجوع إلى واجهة الزبون</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>أنشئ ملف متجرك</h1><p>${isOAuth?'أكمل بيانات المتجر؛ بريدك مُعتمد من Google.':'تحقق من بريدك أولاً، ثم يراجع المدير طلب الانضمام قبل ظهور المتجر للزبائن.'}</p><div class="form-grid"><div class="field full"><label>اسم صاحب المتجر *</label><input name="ownerName" required maxlength="80" autocomplete="name" placeholder="الاسم الكامل لصاحب الطلب" value="${escapeHtml(auth.profile?.name||auth.user?.user_metadata?.full_name||'')}"/></div><div class="field"><label>اسم المتجر *</label><input name="name" required/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field ${isOAuth?'full':' ' }" ${isOAuth?'hidden':''}><label>البريد الإلكتروني *</label><input name="email" type="email" ${isOAuth?'readonly':''} required autocomplete="email" value="${escapeHtml(oauthEmail)}"/></div><div class="field" ${isOAuth?'hidden':''}><label>كلمة المرور *</label><input name="password" type="password" minlength="8" ${isOAuth?'':'required'} autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required placeholder="رقم التواصل"/></div><div class="field full"><label>المعلم أو العنوان القريب *</label><input name="areaDetail" required placeholder="اسم الشارع أو معلم قريب"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint" data-store-location-status>يلزم GPS دقيق لتسجيل موقع المتجر.</p></div><div class="field full"><label>وصف المتجر</label><textarea name="description"></textarea></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p>${isOAuth?'':'<button type="button" class="outline-button wide-button" data-google-merchant>المتابعة عبر حساب Google</button>'}<button class="primary-button wide-button" type="submit">${isOAuth?'إنشاء ملف المتجر':'إرسال رمز التحقق إلى بريدي ←'}</button><small class="access-note">لن يظهر المتجر للزبائن قبل موافقة الإدارة.</small></form></section>`;
+    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="customer">→ رجوع إلى واجهة الزبون</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>أنشئ ملف متجرك</h1><p>${isOAuth?'أكمل بيانات المتجر؛ بريدك مُعتمد من Google.':'تحقق من بريدك أولاً، ثم يراجع المدير طلب الانضمام قبل ظهور المتجر للزبائن.'}</p><div class="form-grid"><div class="field full"><label>اسم صاحب المتجر *</label><input name="ownerName" required minlength="3" maxlength="80" autocomplete="name" placeholder="الاسم الكامل لصاحب الطلب" value="${escapeHtml(auth.profile?.name||auth.user?.user_metadata?.full_name||'')}"/></div><div class="field"><label>اسم المتجر *</label><input name="name" required minlength="3" maxlength="80"/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" minlength="3" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field full" ${isOAuth?'hidden':''}><label>البريد الإلكتروني *</label><input name="email" type="email" ${isOAuth?'readonly':''} required autocomplete="email" value="${escapeHtml(oauthEmail)}"/></div><div class="field" ${isOAuth?'hidden':''}><label>كلمة المرور *</label><input name="password" type="password" minlength="6" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{6,}" title="6 خانات على الأقل، وتتضمن حرفاً إنجليزياً ورقماً." ${isOAuth?'':'required'} autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required inputmode="numeric" pattern="(77|78|73|71|70)[0-9]{7}" title="أدخل 9 أرقام يمنية تبدأ بـ 77 أو 78 أو 73 أو 71 أو 70." placeholder="771234567"/></div><div class="field full"><label>المعلم أو العنوان القريب *</label><input name="areaDetail" required minlength="3" placeholder="اسم الشارع أو معلم قريب"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint" data-store-location-status>يلزم GPS دقيق لتسجيل موقع المتجر.</p></div><div class="field full"><label>وصف المتجر *</label><textarea name="description" required minlength="3" maxlength="400" placeholder="اكتب وصفاً مختصراً عن المتجر"></textarea></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p>${isOAuth?'':'<button type="button" class="outline-button wide-button" data-google-merchant>المتابعة عبر حساب Google</button>'}<button class="primary-button wide-button" type="submit">${isOAuth?'إنشاء ملف المتجر':'إرسال رمز التحقق إلى بريدي ←'}</button><small class="access-note">لن يظهر المتجر للزبائن قبل موافقة الإدارة.</small></form></section>`;
   }
 
   function renderOtp() {
@@ -351,11 +349,6 @@ export async function installEnhancements(ui) {
 
   function renderSplash(){app.innerHTML=`<section class="splash-screen" aria-label="عروض"><div class="splash-glow"></div><img class="splash-logo" src="${logoUrl}" alt="شعار عروض"/></section>`;setTimeout(()=>{sessionStorage.setItem('oroud-splash-shown','1');if(state.view==='splash'){state.view=splashNextView;ui.render();}},2200);}
 
-  function onLogoPointerUp(event){
-    if(!event.target.closest('.brand-logo,.topbar-logo,.welcome-logo,.splash-logo'))return;
-    accountVersionTaps++;clearTimeout(accountVersionTimer);accountVersionTimer=setTimeout(()=>{accountVersionTaps=0;},10000);
-    if(accountVersionTaps>=7){accountVersionTaps=0;state.view='admin-login';ui.render();}
-  }
 
   function storeCard(store) {
     if (!approved(store)) return '';
@@ -686,15 +679,20 @@ export async function installEnhancements(ui) {
     const areaDetail=fields.namedItem('areaDetail').value.trim();
     const categoryValue=fields.namedItem('category').value;
     const category=categoryValue==='__custom__'?fields.namedItem('customCategory').value.trim():categoryValue;
-    const latitude=Number(fields.namedItem('latitude').value);
-    const longitude=Number(fields.namedItem('longitude').value);
+    const rawLatitude=fields.namedItem('latitude').value.trim();
+    const rawLongitude=fields.namedItem('longitude').value.trim();
+    const latitude=rawLatitude?Number(rawLatitude):NaN;
+    const longitude=rawLongitude?Number(rawLongitude):NaN;
     const application = {
       name: fields.namedItem('name').value.trim(), ownerName:fields.namedItem('ownerName').value.trim(), category,
       email: googleSignup?(auth.user.email||''):fields.namedItem('email').value.trim().toLowerCase(), password: googleSignup?'':fields.namedItem('password').value,
       phone: fields.namedItem('phone').value.trim(), area:areaDetail, addressDetail:areaDetail,
       description: fields.namedItem('description').value.trim(), latitude, longitude
     };
-    if (!application.name || !application.ownerName || !application.category || !application.email || (!googleSignup&&application.password.length < 8) || !application.phone || !areaDetail || !Number.isFinite(application.latitude) || !Number.isFinite(application.longitude)) throw new Error('أكمل الحقول وحدد موقع المتجر بدقة عبر GPS.');
+    if(application.name.length<3||application.ownerName.length<3||application.description.trim().length<3)throw new Error('اسم المتجر واسم المالك ووصف المتجر يجب أن تحتوي على 3 أحرف على الأقل.');
+    if(!/^(77|78|73|71|70)\d{7}$/.test(application.phone))throw new Error('رقم الجوال يجب أن يتكون من 9 أرقام يمنية ويبدأ بـ 77 أو 78 أو 73 أو 71 أو 70.');
+    if(!googleSignup&&!/^(?=.*[A-Za-z])(?=.*\d).{6,}$/.test(application.password))throw new Error('كلمة المرور يجب أن تكون 6 خانات على الأقل وتحتوي على حرف إنجليزي ورقم.');
+    if (!application.name || !application.ownerName || !application.category || !application.email || !application.phone || !areaDetail || !Number.isFinite(application.latitude) || !Number.isFinite(application.longitude) || Math.abs(application.latitude)>90 || Math.abs(application.longitude)>180) throw new Error('أكمل الحقول وحدد موقع المتجر بدقة عبر GPS.');
     signupDraft = { ...application }; delete signupDraft.password;
     state.pendingEmail = application.email;
     if(googleSignup){
@@ -779,6 +777,8 @@ export async function installEnhancements(ui) {
     }
     const { data, error } = await signIn(email, password);
     if (error) throw error;
+    const {error:claimError}=await claimAdminProfile();
+    if(claimError){await signOut().catch(()=>{});throw new Error('تعذّر اعتماد صلاحية المدير. تحقق من أن البريد مدرج في إعدادات الإدارة وشغّل ترحيل صلاحيات المدير.');}
     const profile = await fetchProfile('admin');
     auth.user = data.user; auth.profile = profile;
     state.view = 'admin';
@@ -1114,9 +1114,11 @@ export async function installEnhancements(ui) {
       if (realAuth && !auth.demo) { void signOut().catch(()=>{}); }
       auth={role:null,user:null,profile:null,storeId:null,demo:false};
       persistedUserRole='';localStorage.removeItem('wafra-role'); localStorage.removeItem('wafra-merchant-store');
-      for(const key of ['orood_user_role','orood_merchant_session','wafra-started','orood_merchant_oauth_pending'])localStorage.removeItem(key);
+      customerProfile=null;
+      for(const key of ['orood_user_role','orood_merchant_session','orood_customer_profile','oroud-customer-profile','wafra-started','orood_merchant_oauth_pending'])localStorage.removeItem(key);
       for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key?.startsWith('sb-')&&key.endsWith('-auth-token'))localStorage.removeItem(key);}
       sessionStorage.removeItem('wafra-signup-draft');signupDraft=null;merchantOAuthPending=false;state.customerAccountOpen=false;
+      const modalRoot=document.querySelector('#modalRoot');if(modalRoot)modalRoot.innerHTML='';
       state.view='welcome'; ui.render(); return;
     }
     if (button.dataset.store) {
@@ -1240,7 +1242,6 @@ export async function installEnhancements(ui) {
   }
 
   document.addEventListener('pointerdown',event=>{const fab=event.target.closest('.chat-fab');if(!fab)return;chatDragOrigin={x:event.clientX,y:event.clientY,left:fab.getBoundingClientRect().left,top:fab.getBoundingClientRect().top,fab};chatDragMoved=false;fab.setPointerCapture?.(event.pointerId);},{passive:true});
-  document.addEventListener('pointerup',onLogoPointerUp,true);
   document.addEventListener('pointermove',event=>{if(!chatDragOrigin)return;const dx=event.clientX-chatDragOrigin.x,dy=event.clientY-chatDragOrigin.y;if(Math.hypot(dx,dy)<5)return;chatDragMoved=true;const fab=chatDragOrigin.fab,left=Math.max(4,Math.min(innerWidth-fab.offsetWidth-4,chatDragOrigin.left+dx)),top=Math.max(4,Math.min(innerHeight-fab.offsetHeight-4,chatDragOrigin.top+dy));fab.style.left=left+'px';fab.style.top=top+'px';fab.style.right='auto';fab.style.bottom='auto';},{passive:true});
   document.addEventListener('pointerup',()=>{if(!chatDragOrigin)return;if(chatDragMoved){const r=chatDragOrigin.fab.getBoundingClientRect();localStorage.setItem('orood_chat_fab_position',JSON.stringify({left:r.left,top:r.top}));setTimeout(()=>{chatDragMoved=false;},400);}chatDragOrigin=null;},{passive:true});
   document.addEventListener('submit',onSubmit,true);
