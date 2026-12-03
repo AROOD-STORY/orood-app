@@ -1,6 +1,6 @@
 import {
   isSupabaseConfigured, createSupabaseClient, registerMerchant, verifySignupOtp,
-  submitStoreApplication, signIn, signOut, currentProfile, claimAdminProfile, merchantStore,
+  submitStoreApplication, signIn, signOut, currentProfile, isCurrentUserAdmin, merchantStore,
   merchantOffers, listApprovedStores, listActiveOffers, listPendingStores,
   reviewStoreApplication, updateOfferQuantity, saveOfferRecord, deleteOfferRecord, resendSignupOtp, updateMerchantStore,
   listBanners, saveBannerRecord, deleteBannerRecord, uploadPublicImage, updateAdminStore, deleteStoreRecord
@@ -775,16 +775,15 @@ export async function installEnhancements(ui) {
       ui.render();
       return;
     }
-    const { data, error } = await signIn(email, password);
+    const client=await createSupabaseClient();
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
-    const {error:claimError}=await claimAdminProfile();
-    if(claimError){await signOut().catch(()=>{});throw new Error('تعذّر اعتماد صلاحية المدير. تحقق من أن البريد مدرج في إعدادات الإدارة وشغّل ترحيل صلاحيات المدير.');}
-    const profile = await fetchProfile('admin');
-    auth.user = data.user; auth.profile = profile;
+    const {data:allowed,error:permissionError}=await isCurrentUserAdmin();
+    if(permissionError||!allowed){await signOut().catch(()=>{});throw new Error('بيانات الدخول صحيحة، لكن البريد غير مسجل كمدير في إعدادات التطبيق.');}
+    auth={role:'admin',user:data.user,profile:{id:data.user.id,name:data.user.user_metadata?.full_name||email,email,role:'admin',is_active:true},storeId:null,demo:false};
     state.view = 'admin';
-    await loadPublicData();
-    await refreshPending();
     ui.render();
+    void (async()=>{await loadPublicData();await refreshPending();ui.render();})().catch(error=>showToast(errorText(error)));
   }
 
   async function refreshPending() {
@@ -1222,6 +1221,12 @@ export async function installEnhancements(ui) {
       const client=await createSupabaseClient();
       const {data:{session}}=await client.auth.getSession();
       if (session) {
+        if(isAdminRoute()){
+          const {data:allowed,error}=await isCurrentUserAdmin();
+          if(!error&&allowed){auth={role:'admin',user:session.user,profile:{id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,email:session.user.email,role:'admin',is_active:true},storeId:null,demo:false};state.view='admin';ui.render();void (async()=>{await loadPublicData();await refreshPending();ui.render();})().catch(error=>showToast(errorText(error)));}
+          else state.view='admin-login';
+          ui.render();return;
+        }
         if(merchantOAuthPending){
           auth.user=session.user;auth.profile={id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,role:'merchant',is_active:true};
           signupDraft={email:session.user.email,ownerName:session.user.user_metadata?.full_name||'',phone:session.user.user_metadata?.phone_or_username||''};
