@@ -22,10 +22,11 @@ npm run dev
 5. `supabase-migration-live-sync.sql`
 6. `supabase-migration-realtime.sql`
 7. `supabase-migration-store-cover.sql`
+8. `supabase-migration-no-profiles.sql`
 
 لإنشاء حساب التاجر دون OTP، عطّل **Confirm email** ضمن إعدادات Supabase Auth لمزوّد Email. عند بقاء تأكيد البريد مفعلاً لن يسمح التطبيق بإنشاء المتجر قبل وجود جلسة Auth، ويعرض إرشاداً واضحاً.
 
-اجعل ملف التاجر في `public.profiles` بدور `merchant`، وأضف المدير إلى `public.profiles` بدور `admin` أو سجّل بريده في `public.app_settings` ضمن `admin_email` / `admin_emails`. لا توجد بيانات دخول افتراضية.
+تُربط حسابات التجار مباشرة بصفوف `public.stores` عبر `merchant_id`، وتُحفظ بيانات المالك في `owner_name` و`owner_email`. سجّل بريد المدير في `public.app_settings` ضمن `admin_email` / `admin_emails` أو استخدم `admin@orood.app`. لا توجد بيانات دخول افتراضية.
 
 البيانات العامة تُقرأ من `stores` و`offers` و`banners` و`notifications`. لوحة الإدارة والتاجر تكتب مباشرة إلى Supabase، وتُحدّث الواجهات عبر Realtime مع إعادة الجلب عند عودة التطبيق إلى الواجهة. يجب أن تسمح سياسات RLS للمستخدمين المصرح لهم بالعمليات الملائمة لأدوارهم.
 

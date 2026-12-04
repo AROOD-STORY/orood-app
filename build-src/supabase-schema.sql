@@ -1,15 +1,6 @@
 -- Wafra MVP schema for Supabase (Postgres)
 create extension if not exists "pgcrypto";
 
-create table if not exists public.profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
-  role text not null check (role in ('admin','merchant')),
-  name text not null,
-  phone_or_username text unique,
-  is_active boolean not null default true,
-  created_at timestamptz not null default now()
-);
-
 create table if not exists public.categories (
   id uuid primary key default gen_random_uuid(),
   name_ar text not null unique,
@@ -19,7 +10,9 @@ create table if not exists public.categories (
 
 create table if not exists public.stores (
   id uuid primary key default gen_random_uuid(),
-  merchant_id uuid references public.profiles(id) on delete set null,
+  merchant_id uuid references auth.users(id) on delete set null,
+  owner_name text not null default '',
+  owner_email text not null default '',
   name text not null,
   category_id uuid references public.categories(id),
   logo_url text,
@@ -57,18 +50,16 @@ create table if not exists public.banners (
   created_at timestamptz not null default now()
 );
 
-alter table public.profiles enable row level security;
 alter table public.categories enable row level security;
 alter table public.stores enable row level security;
 alter table public.offers enable row level security;
 alter table public.banners enable row level security;
 
--- Public visitors can browse active offers, store profiles and active banners.
+-- Public visitors can browse active offers, store records and active banners.
 create policy "Public can view categories" on public.categories for select using (true);
 create policy "Public can view stores" on public.stores for select using (true);
 create policy "Public can view active offers" on public.offers for select using (is_active = true);
 create policy "Public can view active banners" on public.banners for select using (is_active = true);
-create policy "Users can view own profile" on public.profiles for select using (auth.uid() = id);
 
 -- Create merchant/admin accounts through the Supabase Auth dashboard or a trusted server.
 -- Never expose the service_role key in this browser application.

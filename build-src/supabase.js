@@ -30,6 +30,7 @@ export async function submitStoreApplication(application) {
   const supabase = await createSupabaseClient();
   return supabase.rpc('submit_store_application', {
     p_name: application.name,
+    p_owner_name: application.ownerName || application.name,
     p_category_name: application.category,
     p_address_text: application.area,
     p_description: application.description,
@@ -51,7 +52,12 @@ export async function currentProfile() {
   const supabase = await createSupabaseClient();
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return { data: null, error: userError };
-  return supabase.from('profiles').select('id,role,name,email,phone_or_username,is_active').eq('id', user.id).single();
+  const { data: isAdmin, error: adminError } = await supabase.rpc('is_admin');
+  if (!adminError && isAdmin) return { data: { id: user.id, role: 'admin', name: user.user_metadata?.full_name || user.email, email: user.email, is_active: true }, error: null };
+  const { data: store, error: storeError } = await merchantStore(user.id);
+  if (storeError) return { data: null, error: storeError };
+  if (store) return { data: { id: user.id, role: 'merchant', name: store.owner_name || store.name, email: store.owner_email || user.email, phone_or_username: store.phone_or_whatsapp || '', is_active: true, store }, error: null };
+  return { data: { id: user.id, role: 'customer', name: user.user_metadata?.full_name || user.email, email: user.email, is_active: true }, error: null };
 }
 export async function isCurrentUserAdmin() {
   const supabase = await createSupabaseClient();
@@ -137,7 +143,7 @@ export async function deleteOfferRecord(offerId) {
 }
 export async function listPendingStores() {
   const supabase = await createSupabaseClient();
-  return supabase.from('stores').select('*, merchant:profiles!stores_merchant_id_fkey(name,email,phone_or_username)').eq('approval_status', 'pending_review').order('created_at', { ascending: true });
+  return supabase.from('stores').select('*').eq('approval_status', 'pending_review').order('created_at', { ascending: true });
 }
 export async function reviewStoreApplication(storeId, decision) {
   const supabase = await createSupabaseClient();

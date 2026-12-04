@@ -711,7 +711,28 @@ export async function installEnhancements(ui) {
       await loadPublicData();await loadMerchantWorkspace();void publishNotice('merchant','طلب متجر جديد',`طلب ${application.name} بانتظار مراجعة الإدارة.`,storeId).catch(error=>showToast(errorText(error)));state.view='merchant';ui.render();showToast('تم إنشاء طلب المتجر؛ يظهر بعد موافقة الإدارة.');return;
     }
     if (!realAuth) throw new Error('التسجيل يتطلب إعداد اتصال Supabase.');
-    const { data, error } = await registerMerchant(application);
+    let { data, error } = await registerMerchant(application);
+    if (error && (error.code === 'user_already_exists' || /user already registered|already registered/i.test(error.message || ''))) {
+      const existingLogin = await signIn(application.email, application.password);
+      if (existingLogin.error) throw new Error('هذا البريد مسجل مسبقاً. سجّل الدخول بكلمة المرور الصحيحة للمتابعة.');
+      data = existingLogin.data;
+      const { data: existingStore, error: existingStoreError } = await merchantStore(data.user.id);
+      if (existingStoreError) throw existingStoreError;
+      if (existingStore) {
+        auth = { role:'merchant', user:data.user, profile:{id:data.user.id,name:existingStore.owner_name||existingStore.name,email:data.user.email,role:'merchant',is_active:true}, storeId:existingStore.id, demo:false };
+        state.merchantStoreId=existingStore.id;persistMerchantSession();
+        await loadPublicData();await loadMerchantWorkspace();enterMerchantState();ui.render();
+        showToast(existingStore.approval_status==='approved'?'تم تسجيل الدخول إلى متجرك.':'تم تسجيل الدخول؛ طلب المتجر ما زال قيد مراجعة الإدارة.');
+        return;
+      }
+      const { data: storeId, error: applicationError } = await submitStoreApplication(signupDraft);
+      if (applicationError) throw applicationError;
+      auth = { role:'merchant', user:data.user, profile:{id:data.user.id,name:application.ownerName,role:'merchant',is_active:true}, storeId, demo:false };
+      state.merchantStoreId=storeId;persistMerchantSession();
+      await loadPublicData();await loadMerchantWorkspace();enterMerchantState();ui.render();
+      showToast('تم تسجيل الدخول وإنشاء طلب متجرك بحالة قيد المراجعة.');
+      return;
+    }
     if (error) throw error;
     if (!data.session) throw new Error('للتسجيل دون OTP، عطّل Confirm email من Supabase Auth > Providers > Email ثم أعد المحاولة.');
     const { data: storeId, error: applicationError } = await submitStoreApplication(signupDraft);
@@ -779,7 +800,7 @@ export async function installEnhancements(ui) {
     const { data, error } = await listPendingStores();
     if (error) throw error;
     const previous=pendingApplications.length;
-    pendingApplications = (data || []).map(row => ({...asStore(row), ownerName:row.merchant?.name||row.merchant?.full_name||'', email: row.merchant?.email || '', phone: row.phone_or_whatsapp || row.merchant?.phone_or_username || ''}));
+    pendingApplications = (data || []).map(row => ({...asStore(row), ownerName:row.owner_name||'', email:row.owner_email||'', phone:row.phone_or_whatsapp||''}));
     if(pendingListReady&&pendingApplications.length>previous)showToast('وصل طلب تسجيل متجر جديد لمراجعته.');
     pendingListReady=true;
   }

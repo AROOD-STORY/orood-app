@@ -1,6 +1,5 @@
 -- Run after supabase-migration-notifications.sql and the OTP/approval migration.
--- Admin authorization uses the authenticated email allowlist without creating
--- or changing a profiles row.
+-- Admin authorization uses the authenticated email allowlist without a role table.
 drop function if exists public.claim_admin_profile();
 
 create or replace function public.is_admin()
@@ -12,13 +11,7 @@ set search_path = ''
 set row_security = off
 as $$
   select
-    exists (
-      select 1 from public.profiles profile
-      where profile.id = (select auth.uid())
-        and profile.role = 'admin'
-        and profile.is_active = true
-    )
-    or lower(coalesce((select auth.jwt()->>'email'), '')) = 'admin@orood.app'
+    lower(coalesce((select auth.jwt()->>'email'), '')) = 'admin@orood.app'
     or exists (
       select 1
       from public.app_settings setting
