@@ -13,7 +13,7 @@ const NativeNotificationPermission=registerPlugin('NotificationPermission');
 
 export async function installEnhancements(ui) {
   const { state, stores, app, showToast, openModal, categories, categoryIcons } = ui;
-  let offers = ui.getOffers();
+  let offers = Array.isArray(ui.getOffers?.()) ? ui.getOffers() : [];
   const realAuth = isSupabaseConfigured();
   let persistedUserRole=localStorage.getItem('orood_user_role')||localStorage.getItem('wafra-role')||'';
   let customerProfile=(()=>{try{return JSON.parse(localStorage.getItem('orood_customer_profile')||localStorage.getItem('oroud-customer-profile')||'null')}catch{return null}})();
@@ -62,31 +62,32 @@ export async function installEnhancements(ui) {
   const locationButton = document.querySelector('#locationButton');
   if (locationButton) locationButton.innerHTML = `${escapeHtml(currentPosition?savedLocation||'موقعك الحالي':'حدد موقعك')} <span>⌄</span>`;
 
-  const asStore = row => ({
+  const asStore = row => !row || typeof row !== 'object' ? null : ({
     id: row.id, dbId: row.id, name: row.name, category: row.category_name || row.category || 'عام',
     area: row.address_text || row.area || '', description: row.description || '',
+    coverImage: row.cover_image || row.coverImage || '',
     latitude: row.latitude, longitude: row.longitude, phone: row.phone_or_whatsapp || row.phone || '',
     openTime: String(row.open_time || '08:00').slice(0,5), closeTime: String(row.close_time || '23:00').slice(0,5),
     approvalStatus: row.approval_status || 'approved', isActive: row.is_active !== false, activatedAt: row.activated_at||row.approved_at||'', km: Number(row.km || 0), rating: Number(row.rating || 0),
     isOpen: Boolean(row.is_open), color: '#123b32', logo: '🏪', offers: 0,
     hours: hoursText(row.open_time || '08:00', row.close_time || '23:00')
   });
-  const asOffer = row => ({
+  const asOffer = row => !row || typeof row !== 'object' ? null : ({
     id: row.id, dbId: row.id, storeId: row.store_id || row.storeId, title: row.title,
     description: row.description || '', category:row.category_name||'', imageUrl: row.image_url || row.imageUrl || '',
     old: Number(row.old_price ?? row.old), price: Number(row.new_price ?? row.price), discountPercent:Number(row.discount_percent)||0,
     qty: Number(row.quantity_available ?? row.qty), active: row.is_active ?? row.active,
     expiresAt: row.expires_at || row.expiresAt || '', emoji: row.emoji || '🏷️'
   });
-  const asBanner = row => ({ id:row.id, dbId:row.id, title:row.title || '', target:row.store?.name || '',
+  const asBanner = row => !row || typeof row !== 'object' ? null : ({ id:row.id, dbId:row.id, title:row.title || '', target:row.store?.name || '',
     storeId:row.target_store_id || '', offerId:row.offer_id||'', description:row.description || '', category:row.category_name || '',
     imageUrl:row.image_url || '', emoji:row.emoji || '🛍️', oldPrice:Number(row.old_price||0)||null,newPrice:Number(row.new_price||0)||null,discount:Number(row.discount_percent || 0),
     active:Boolean(row.is_active), order:Number(row.sort_order || 0) });
   const approved = s => !s?.approvalStatus || (s.approvalStatus === 'approved' && s.isActive !== false);
   const expired = o => o.expiresAt && new Date(o.expiresAt).getTime() <= Date.now();
-  const replaceOffers = next => { offers = next; ui.setOffers(next); };
+  const replaceOffers = next => { offers = Array.isArray(next) ? next.filter(Boolean) : []; ui.setOffers(offers); };
   const persistStores = () => { try { ui.persistStores?.(); } catch(error) { console.warn('Could not cache stores locally:',error); } };
-  const replaceStores = next => { stores.splice(0, stores.length, ...next); };
+  const replaceStores = next => { stores.splice(0, stores.length, ...(Array.isArray(next) ? next.filter(Boolean) : [])); };
   const clockLabel = value => {
     const [rawHour='08', minute='00'] = String(value || '08:00').slice(0,5).split(':');
     const hour = Number(rawHour), suffix = hour < 12 ? 'ص' : 'م';
@@ -302,7 +303,7 @@ export async function installEnhancements(ui) {
   function renderMerchantSignup() {
     const oauthEmail=auth.user?.email||'';
     const isOAuth=merchantOAuthPending&&Boolean(auth.user);
-    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="customer">→ رجوع إلى واجهة الزبون</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>أنشئ ملف متجرك</h1><p>${isOAuth?'أكمل بيانات المتجر؛ بريدك مُعتمد من Google.':'تحقق من بريدك أولاً، ثم يراجع المدير طلب الانضمام قبل ظهور المتجر للزبائن.'}</p><div class="form-grid"><div class="field full"><label>اسم صاحب المتجر *</label><input name="ownerName" required minlength="3" maxlength="80" autocomplete="name" placeholder="الاسم الكامل لصاحب الطلب" value="${escapeHtml(auth.profile?.name||auth.user?.user_metadata?.full_name||'')}"/></div><div class="field"><label>اسم المتجر *</label><input name="name" required minlength="3" maxlength="80"/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" minlength="3" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field full" ${isOAuth?'hidden':''}><label>البريد الإلكتروني *</label><input name="email" type="email" ${isOAuth?'readonly':''} required autocomplete="email" value="${escapeHtml(oauthEmail)}"/></div><div class="field" ${isOAuth?'hidden':''}><label>كلمة المرور *</label><input name="password" type="password" minlength="6" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{6,}" title="6 خانات على الأقل، وتتضمن حرفاً إنجليزياً ورقماً." ${isOAuth?'':'required'} autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required inputmode="numeric" pattern="(77|78|73|71|70)[0-9]{7}" title="أدخل 9 أرقام يمنية تبدأ بـ 77 أو 78 أو 73 أو 71 أو 70." placeholder="771234567"/></div><div class="field full"><label>المعلم أو العنوان القريب *</label><input name="areaDetail" required minlength="3" placeholder="اسم الشارع أو معلم قريب"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint" data-store-location-status>يلزم GPS دقيق لتسجيل موقع المتجر.</p></div><div class="field full"><label>وصف المتجر *</label><textarea name="description" required minlength="3" maxlength="400" placeholder="اكتب وصفاً مختصراً عن المتجر"></textarea></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p>${isOAuth?'':'<button type="button" class="outline-button wide-button" data-google-merchant>المتابعة عبر حساب Google</button>'}<button class="primary-button wide-button" type="submit">${isOAuth?'إنشاء ملف المتجر':'إرسال رمز التحقق إلى بريدي ←'}</button><small class="access-note">لن يظهر المتجر للزبائن قبل موافقة الإدارة.</small></form></section>`;
+    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="customer">→ رجوع إلى واجهة الزبون</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>أنشئ ملف متجرك</h1><p>${isOAuth?'أكمل بيانات المتجر؛ بريدك مُعتمد من Google.':'تحقق من بريدك أولاً، ثم يراجع المدير طلب الانضمام قبل ظهور المتجر للزبائن.'}</p><div class="form-grid"><div class="field full"><label>اسم صاحب المتجر *</label><input name="ownerName" required minlength="3" maxlength="80" autocomplete="name" placeholder="الاسم الكامل لصاحب الطلب" value="${escapeHtml(auth.profile?.name||auth.user?.user_metadata?.full_name||'')}"/></div><div class="field"><label>اسم المتجر *</label><input name="name" required minlength="3" maxlength="80"/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" minlength="3" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field full" ${isOAuth?'hidden':''}><label>البريد الإلكتروني *</label><input name="email" type="email" ${isOAuth?'readonly':''} required autocomplete="email" value="${escapeHtml(oauthEmail)}"/></div><div class="field" ${isOAuth?'hidden':''}><label>كلمة المرور *</label><input name="password" type="password" minlength="6" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{6,}" title="6 خانات على الأقل، وتتضمن حرفاً إنجليزياً ورقماً." ${isOAuth?'':'required'} autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required inputmode="numeric" pattern="(77|78|73|71|70)[0-9]{7}" title="أدخل 9 أرقام يمنية تبدأ بـ 77 أو 78 أو 73 أو 71 أو 70." placeholder="771234567"/></div><div class="field full"><label>المعلم أو العنوان القريب *</label><input name="areaDetail" required minlength="3" placeholder="اسم الشارع أو معلم قريب"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint" data-store-location-status>يلزم GPS دقيق لتسجيل موقع المتجر.</p></div><div class="field full"><label>وصف المتجر *</label><textarea name="description" required minlength="3" maxlength="400" placeholder="اكتب وصفاً مختصراً عن المتجر"></textarea></div><div class="field full"><label>صورة خلفية / غلاف المتجر</label><input name="coverImage" type="file" accept="image/*"/><input name="coverImageUrl" type="hidden"/><img data-cover-preview class="store-cover-preview" alt="معاينة غلاف المتجر" hidden/></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p>${isOAuth?'':'<button type="button" class="outline-button wide-button" data-google-merchant>المتابعة عبر حساب Google</button>'}<button class="primary-button wide-button" type="submit">${isOAuth?'إنشاء ملف المتجر':'إرسال رمز التحقق إلى بريدي ←'}</button><small class="access-note">لن يظهر المتجر للزبائن قبل موافقة الإدارة.</small></form></section>`;
   }
 
   function renderOtp() {
@@ -334,12 +335,15 @@ export async function installEnhancements(ui) {
 
 
   function storeCard(store) {
+    if (!store) return '';
     if (!approved(store)) return '';
     const km=distanceKm(currentPosition,{lat:store.latitude,lng:store.longitude}); if(km!==null)store.km=km;
     const visibleStore = { ...ensureStoreHours({...store}), isOpen:isOpenNow(store) };
     const base = ui.storeCardBase(visibleStore);
+    if (!base) return '';
+    const cover = `<div class="store-cover">${store.coverImage?`<img src="${escapeHtml(store.coverImage)}" alt="غلاف ${escapeHtml(store.name||'المتجر')}" loading="lazy"/>`:'<span aria-hidden="true">✦</span>'}</div>`;
     const distance=km===null?'المسافة غير متاحة':distanceLabel(km);
-    return base.replace(/⌖\s*[^<]+كيلو/,`⌖ ${escapeHtml(distance)}`).replace('</div><div class="store-meta">', `</div><span class="verified-badge">✓ متجر موثق</span><div class="store-meta">`).replace('</div><div class="store-bottom">', `</div><div class="store-hours">◷ ${escapeHtml(visibleStore.hours)}</div><div class="store-bottom">`);
+    return base.replace('<div class="store-top">',`${cover}<div class="store-top">`).replace(/⌖\s*[^<]+كيلو/,`⌖ ${escapeHtml(distance)}`).replace('</div><div class="store-meta">', `</div><span class="verified-badge">✓ متجر موثق</span><div class="store-meta">`).replace('</div><div class="store-bottom">', `</div><div class="store-hours">◷ ${escapeHtml(visibleStore.hours)}</div><div class="store-bottom">`);
   }
 
   function distanceLabel(km){if(!Number.isFinite(km))return 'المسافة غير متاحة';if(km<1)return `يبعد عنك ${new Intl.NumberFormat('en-US').format(Math.max(1,Math.round(km*1000)))} متر`;return `يبعد عنك ${new Intl.NumberFormat('en-US',{maximumFractionDigits:1}).format(km)} كم`;}
@@ -479,7 +483,18 @@ export async function installEnhancements(ui) {
     app.insertAdjacentHTML('beforeend',`<section class="panel admin-messages-panel"><div class="panel-heading"><div><h2>الإشعارات والدعم</h2><p>اختر الزبائن أو متاجر بعينها؛ يمكن تحديد عدة متاجر لإشعار الفواتير.</p></div></div><form id="adminNoticeForm" class="form-grid"><div class="field full"><label>جهة الإرسال</label><select name="audience"><option value="customer">الجمهور (الزبائن فقط)</option><option value="merchant">المتاجر</option></select></div><div class="field full" id="noticeStoresField" hidden><label>المتاجر المستهدفة</label><div class="notice-store-picker"><label class="notice-store-option notice-store-all"><input type="checkbox" id="selectAllNoticeStores"/> تحديد كل المتاجر</label>${noticeStores.map(store=>`<label class="notice-store-option"><input type="checkbox" name="storeIds" value="${escapeHtml(String(store.id))}"/> ${escapeHtml(store.name)} <small>${escapeHtml(store.area||'')}</small></label>`).join('')||'<small>لا توجد متاجر متاحة للإشعار.</small>'}</div></div><div class="field full"><label>عنوان الإشعار</label><input name="title" required maxlength="80" placeholder="تذكير تسديد الاشتراك"/></div><div class="field full"><label>الرسالة</label><textarea name="message" required maxlength="500" placeholder="اكتب رسالة واضحة ومختصرة"></textarea></div><button class="primary-button wide-button" type="submit">إرسال الإشعار</button></form></section>`);
   }
 
-  function editAdminStore(store){openModal('تعديل بيانات المتجر',`<div class="form-grid"><div class="field"><label>اسم المتجر</label><input name="storeName" value="${escapeHtml(store.name)}" required/></div><div class="field"><label>الفئة</label><input name="storeCategory" value="${escapeHtml(store.category)}" required/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" value="${escapeHtml(store.area)}" required/></div><div class="field full"><label>رقم التواصل</label><input name="storePhone" value="${escapeHtml(store.phone||'')}"/></div><div class="field full"><label>الوصف</label><textarea name="storeDescription">${escapeHtml(store.description||'')}</textarea></div></div>`,async()=>{const root=document.querySelector('#modalRoot .modal-content'),changes={name:root.querySelector('[name="storeName"]').value.trim(),category:root.querySelector('[name="storeCategory"]').value.trim(),area:root.querySelector('[name="storeArea"]').value.trim(),phone:root.querySelector('[name="storePhone"]').value.trim(),description:root.querySelector('[name="storeDescription"]').value.trim()};if(!changes.name||!changes.category||!changes.area){showToast('أكمل اسم المتجر وفئته وعنوانه.');return false;}if(realAuth){const {error}=await updateAdminStore(store.dbId||store.id,changes);if(error)throw error;}Object.assign(store,changes);persistStores();ui.render();showToast('تم تحديث بيانات المتجر.');return true;});}
+  function editAdminStore(store){
+    openModal('تعديل بيانات المتجر',
+      `<div class="form-grid"><div class="field"><label>اسم المتجر</label><input name="storeName" value="${escapeHtml(store.name)}" required/></div><div class="field"><label>الفئة</label><input name="storeCategory" value="${escapeHtml(store.category)}" required/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" value="${escapeHtml(store.area)}" required/></div><div class="field full"><label>رقم التواصل</label><input name="storePhone" value="${escapeHtml(store.phone||'')}"/></div><div class="field full"><label>الوصف</label><textarea name="storeDescription">${escapeHtml(store.description||'')}</textarea></div><div class="field full"><label>صورة خلفية / غلاف المتجر</label><input name="coverImage" type="file" accept="image/*"/><img data-cover-preview class="store-cover-preview" src="${escapeHtml(store.coverImage||'')}" alt="معاينة غلاف المتجر" ${store.coverImage?'':'hidden'}/></div></div>`,async()=>{
+        const root=document.querySelector('#modalRoot .modal-content');
+        const changes={name:root.querySelector('[name="storeName"]').value.trim(),category:root.querySelector('[name="storeCategory"]').value.trim(),area:root.querySelector('[name="storeArea"]').value.trim(),phone:root.querySelector('[name="storePhone"]').value.trim(),description:root.querySelector('[name="storeDescription"]').value.trim()};
+        if(!changes.name||!changes.category||!changes.area){showToast('أكمل اسم المتجر وفئته وعنوانه.');return false;}
+        const file=root.querySelector('[name="coverImage"]')?.files?.[0];
+        changes.coverImage=await resolveStoreCover(file,store.dbId||store.id,store.coverImage||'');
+        if(realAuth){const {error}=await updateAdminStore(store.dbId||store.id,changes);if(error)throw error;}
+        Object.assign(store,changes);ui.render();showToast('تم تحديث بيانات المتجر وغلافه.');return true;
+      });
+  }
 
   async function deleteAdminStore(storeId){const store=getStore(storeId)||pendingApplications.find(item=>String(item.id)===String(storeId));if(!store)return;if(!window.confirm(`حذف متجر «${store.name}» وجميع عروضه نهائياً؟`))return;if(realAuth){const {error}=await deleteStoreRecord(store.dbId||store.id);if(error)throw error;}replaceStores(stores.filter(item=>String(item.id)!==String(storeId)));replaceOffers(offers.filter(offer=>String(offer.storeId)!==String(storeId)));pendingApplications=pendingApplications.filter(item=>String(item.id)!==String(storeId));ui.render();showToast(`تم حذف متجر ${store.name} وعروضه.`);}
 
@@ -503,6 +518,17 @@ export async function installEnhancements(ui) {
     const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('تعذّر ضغط صورة المنتج.')),'image/jpeg',0.82));
     const compressed=new File([blob],`${file.name.replace(/\.[^.]+$/,'')||'offer'}.jpg`,{type:'image/jpeg',lastModified:Date.now()});
     return {file:compressed,dataUrl:await fileAsDataUrl(compressed)};
+  }
+  async function resolveStoreCover(file,storeId,current=''){
+    if(!file)return current||'';
+    if(!file.type?.startsWith('image/'))throw new Error('اختر ملف صورة صالحاً.');
+    if(file.size>8*1024*1024)throw new Error('حجم صورة الغلاف يجب ألا يتجاوز 8 ميغابايت.');
+    const compressed=await compressImageFile(file);
+    if(realAuth&&storeId){
+      try{const {data,error}=await uploadPublicImage('offer-images',compressed.file,`${storeId}/covers/${crypto.randomUUID()}.jpg`);if(error)throw error;return data.publicUrl;}
+      catch(error){console.warn('Store cover upload failed; using compressed image data:',error);showToast('تعذّر رفع الغلاف للتخزين؛ سيُحفظ كصورة مضغوطة مع المتجر.');}
+    }
+    return compressed.dataUrl;
   }
 
   function renderAccountMenu() {
@@ -594,7 +620,7 @@ export async function installEnhancements(ui) {
 
   async function saveStoreSettings(store, changes) {
     if(!realAuth||auth.demo||auth.role!=='merchant')throw new Error('إعدادات المتجر تتطلب اتصال Supabase ودخول التاجر.');
-    const before={name:store.name,area:store.area,openTime:store.openTime,closeTime:store.closeTime};
+    const before={name:store.name,area:store.area,openTime:store.openTime,closeTime:store.closeTime,coverImage:store.coverImage||''};
     Object.assign(store, changes); store.hours = hoursText(store.openTime, store.closeTime);
     try { const {error}=await updateMerchantStore(store.dbId || store.id, changes); if(error)throw error; ui.render(); showToast('تم تحديث إعدادات المتجر.'); }
     catch(error){Object.assign(store,before);store.hours=hoursText(store.openTime,store.closeTime);throw error;}
@@ -609,7 +635,8 @@ export async function installEnhancements(ui) {
     const actions = `<div class="store-contact-actions"><a class="outline-button" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}">⌖ الاتجاهات عبر الخريطة</a>${waPhone?`<a class="primary-button" target="_blank" rel="noopener" href="https://wa.me/${waPhone}?text=${encodeURIComponent(`مرحباً ${store.name}، لدي استفسار عن عروضكم.`)}">◉ تواصل واتساب</a>`:'<button class="outline-button" disabled>رقم واتساب غير متوفر</button>'}</div>`;
     storeDetailContext=store; storeDetailFilter='all';
     const tabs=['الكل','الأكثر شعبية',store.category,'المفضلة'];
-    openModal(store.name, `<p class="table-muted">⌖ ${escapeHtml(store.area)} · ${Number(store.km||0).toFixed(2)} كيلو</p><p class="store-hours-detail">◷ ${escapeHtml(store.hours)}</p><p><span class="status ${isOpenNow(store)?'':'closed'}">● ${isOpenNow(store)?'مفتوح الآن':'مغلق الآن'}</span></p><p>★ ${store.rating||'—'} · <span class="category-badge">الأسعار مطابقة للمتجر</span></p><button type="button" class="outline-button" data-share-store="${escapeHtml(String(store.id))}">↗ مشاركة المتجر</button>${actions}<div class="tabs store-offer-tabs">${tabs.map((tab,index)=>`<button type="button" class="tab ${index===0?'active':''}" data-store-offers-filter="${index}">${escapeHtml(tab)}</button>`).join('')}</div><h3>العروض المتاحة</h3><div class="offer-grid store-product-list">${storeOffers.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض نشطة حالياً.</p>'}</div>`, () => true);
+    const cover=store.coverImage?`<img src="${escapeHtml(store.coverImage)}" alt="غلاف ${escapeHtml(store.name)}"/>`:'<span aria-hidden="true">✦ عروض قريبة منك</span>';
+    openModal(store.name, `<div class="store-detail-cover">${cover}</div><p class="table-muted">⌖ ${escapeHtml(store.area)} · ${Number(store.km||0).toFixed(2)} كيلو</p><p class="store-hours-detail">◷ ${escapeHtml(store.hours)}</p><p><span class="status ${isOpenNow(store)?'':'closed'}">● ${isOpenNow(store)?'مفتوح الآن':'مغلق الآن'}</span></p><p>★ ${store.rating||'—'} · <span class="category-badge">الأسعار مطابقة للمتجر</span></p><button type="button" class="outline-button" data-share-store="${escapeHtml(String(store.id))}">↗ مشاركة المتجر</button>${actions}<div class="tabs store-offer-tabs">${tabs.map((tab,index)=>`<button type="button" class="tab ${index===0?'active':''}" data-store-offers-filter="${index}">${escapeHtml(tab)}</button>`).join('')}</div><h3>العروض المتاحة</h3><div class="offer-grid store-product-list">${storeOffers.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض نشطة حالياً.</p>'}</div>`, () => true);
   }
 
   function renderQuickView(offer) {
@@ -653,6 +680,7 @@ export async function installEnhancements(ui) {
 
   async function beginRegistration(form) {
     const fields = form.elements;
+    const coverFile=fields.namedItem('coverImage')?.files?.[0]||null;
     const googleSignup=realAuth&&merchantOAuthPending&&Boolean(auth.user);
     const areaDetail=fields.namedItem('areaDetail').value.trim();
     const categoryValue=fields.namedItem('category').value;
@@ -667,6 +695,7 @@ export async function installEnhancements(ui) {
       phone: fields.namedItem('phone').value.trim(), area:areaDetail, addressDetail:areaDetail,
       description: fields.namedItem('description').value.trim(), latitude, longitude
     };
+    application.coverImage=coverFile?await resolveStoreCover(coverFile,''):'';
     if(application.name.length<3||application.ownerName.length<3||application.description.trim().length<3)throw new Error('اسم المتجر واسم المالك ووصف المتجر يجب أن تحتوي على 3 أحرف على الأقل.');
     if(!/^(77|78|73|71|70)\d{7}$/.test(application.phone))throw new Error('رقم الجوال يجب أن يتكون من 9 أرقام يمنية ويبدأ بـ 77 أو 78 أو 73 أو 71 أو 70.');
     if(!googleSignup&&!/^(?=.*[A-Za-z])(?=.*\d).{6,}$/.test(application.password))throw new Error('كلمة المرور يجب أن تكون 6 خانات على الأقل وتحتوي على حرف إنجليزي ورقم.');
@@ -677,6 +706,7 @@ export async function installEnhancements(ui) {
       const {data:storeId,error}=await submitStoreApplication(signupDraft);
       if(error)throw error;
       auth={role:'merchant',user:auth.user,profile:{id:auth.user.id,name:application.ownerName,role:'merchant',is_active:true},storeId,demo:false};
+      if(coverFile){const coverImage=await resolveStoreCover(coverFile,storeId,application.coverImage);if(coverImage!==application.coverImage){const {error:coverError}=await updateMerchantStore(storeId,{coverImage});if(coverError)throw coverError;application.coverImage=coverImage;}}
       state.merchantStoreId=storeId;persistMerchantSession();localStorage.removeItem('orood_merchant_oauth_pending');merchantOAuthPending=false;
       await loadPublicData();await loadMerchantWorkspace();void publishNotice('merchant','طلب متجر جديد',`طلب ${application.name} بانتظار مراجعة الإدارة.`,storeId).catch(error=>showToast(errorText(error)));state.view='merchant';ui.render();showToast('تم إنشاء طلب المتجر؛ يظهر بعد موافقة الإدارة.');return;
     }
@@ -687,6 +717,7 @@ export async function installEnhancements(ui) {
     const { data: storeId, error: applicationError } = await submitStoreApplication(signupDraft);
     if (applicationError) throw applicationError;
     auth = { role:'merchant', user:data.user, profile:{id:data.user.id,name:application.ownerName,role:'merchant',is_active:true}, storeId, demo:false };
+    if(coverFile){const coverImage=await resolveStoreCover(coverFile,storeId,application.coverImage);if(coverImage!==application.coverImage){const {error:coverError}=await updateMerchantStore(storeId,{coverImage});if(coverError)throw coverError;application.coverImage=coverImage;}}
     state.merchantStoreId=storeId; persistMerchantSession();
     await loadPublicData(); await loadMerchantWorkspace(); void publishNotice('merchant','طلب متجر جديد',`طلب ${application.name} بانتظار مراجعة الإدارة.`,storeId).catch(error=>showToast(errorText(error))); enterMerchantState(); ui.render();
     showToast('تم إنشاء الحساب وطلب المتجر قيد مراجعة الإدارة.');
@@ -1014,10 +1045,12 @@ export async function installEnhancements(ui) {
       event.preventDefault(); event.stopImmediatePropagation();
       const store=getStore(auth.storeId || state.merchantStoreId);
       if (!store) return;
-      openModal('إعدادات المتجر', `<div class="form-grid"><div class="field full"><label>اسم المتجر</label><input name="storeName" required value="${escapeHtml(store.name)}"/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" required value="${escapeHtml(store.area)}"/></div><div class="field"><label>وقت الفتح</label><input type="time" name="openTime" required value="${store.openTime}"/></div><div class="field"><label>وقت الإغلاق</label><input type="time" name="closeTime" required value="${store.closeTime}"/></div><p class="field-hint full">تُحسب حالة المتجر وفق هذه الأوقات والمنطقة الزمنية لليمن.</p></div>`, async () => {
+      openModal('إعدادات المتجر', `<div class="form-grid"><div class="field full"><label>اسم المتجر</label><input name="storeName" required value="${escapeHtml(store.name)}"/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" required value="${escapeHtml(store.area)}"/></div><div class="field"><label>وقت الفتح</label><input type="time" name="openTime" required value="${store.openTime}"/></div><div class="field"><label>وقت الإغلاق</label><input type="time" name="closeTime" required value="${store.closeTime}"/></div><div class="field full"><label>صورة خلفية / غلاف المتجر</label><input name="coverImage" type="file" accept="image/*"/><img data-cover-preview class="store-cover-preview" src="${escapeHtml(store.coverImage||'')}" alt="معاينة غلاف المتجر" ${store.coverImage?'':'hidden'}/></div><p class="field-hint full">تُحسب حالة المتجر وفق هذه الأوقات والمنطقة الزمنية لليمن.</p></div>`, async () => {
         const root=document.querySelector('#modalRoot .modal-content'), name=root.querySelector('[name="storeName"]').value.trim(), area=root.querySelector('[name="storeArea"]').value.trim(), openTime=root.querySelector('[name="openTime"]').value, closeTime=root.querySelector('[name="closeTime"]').value;
         if (!name || !area || !openTime || !closeTime) { showToast('أكمل اسم المتجر والعنوان ووقتي الفتح والإغلاق.'); return false; }
-        await saveStoreSettings(store,{name,area,openTime,closeTime}); return true;
+        const file=root.querySelector('[name="coverImage"]')?.files?.[0];
+        const coverImage=await resolveStoreCover(file,store.dbId||store.id,store.coverImage||'');
+        await saveStoreSettings(store,{name,area,openTime,closeTime,coverImage}); return true;
       });
       return;
     }
@@ -1154,10 +1187,10 @@ export async function installEnhancements(ui) {
   }
 
   function onImageChange(event) {
-    if (['image','bannerImage'].includes(event.target.name) && event.target.files?.[0]) {
-      const form=event.target.closest('.modal-content');
-      const hidden=form?.querySelector(`[name="${event.target.name==='image'?'imageUrl':'bannerImageUrl'}"]`);
-      const preview=form?.querySelector(event.target.name==='image'?'[data-image-preview]':'[data-banner-preview]');
+    if (['image','bannerImage','coverImage'].includes(event.target.name) && event.target.files?.[0]) {
+      const form=event.target.closest('.modal-content')||event.target.closest('form');
+      const hidden=form?.querySelector(`[name="${event.target.name==='image'?'imageUrl':event.target.name==='bannerImage'?'bannerImageUrl':'coverImageUrl'}"]`);
+      const preview=form?.querySelector(event.target.name==='image'?'[data-image-preview]':event.target.name==='bannerImage'?'[data-banner-preview]':'[data-cover-preview]');
       const url=URL.createObjectURL(event.target.files[0]);
       if(hidden)hidden.value=url;
       if(preview){preview.src=url;preview.hidden=false;}
@@ -1187,11 +1220,11 @@ export async function installEnhancements(ui) {
         if (profile.role==='merchant') { await loadPublicData(); await loadMerchantWorkspace(); persistMerchantSession(); enterMerchantState(); }
         else if (profile.role==='admin') { await loadPublicData(); await refreshPending(); state.view=isAdminRoute()?'admin':'welcome'; }
         else { state.view=customerProfile?'customer':'customer-profile'; }
-      } else if (!draft && !returningUser) { state.view='welcome'; }
+      } else if (!signupDraft && !returningUser) { state.view='welcome'; }
       if (state.view === 'customer') await loadPublicData();
     } catch (error) {
       console.warn('Supabase session setup failed:',error);
-      if (!draft && !returningUser) state.view='welcome';
+      if (!signupDraft && !returningUser) state.view='welcome';
     }
     if(isAdminRoute()&&auth.role!=='admin') state.view='admin-login';
   }

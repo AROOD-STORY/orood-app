@@ -23,6 +23,7 @@ create table if not exists public.stores (
   name text not null,
   category_id uuid references public.categories(id),
   logo_url text,
+  cover_image text,
   address_text text not null,
   latitude double precision,
   longitude double precision,

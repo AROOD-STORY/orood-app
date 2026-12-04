@@ -35,7 +35,8 @@ export async function submitStoreApplication(application) {
     p_description: application.description,
     p_phone: application.phone,
     p_latitude: application.latitude,
-    p_longitude: application.longitude
+    p_longitude: application.longitude,
+    p_cover_image: application.coverImage || null
   });
 }
 export async function signIn(email, password) {
@@ -68,6 +69,7 @@ export async function updateMerchantStore(storeId, changes) {
   if (changes.isOpen !== undefined) row.is_open = changes.isOpen;
   if (changes.openTime !== undefined) row.open_time = changes.openTime;
   if (changes.closeTime !== undefined) row.close_time = changes.closeTime;
+  if (changes.coverImage !== undefined) row.cover_image = changes.coverImage;
   return supabase.from('stores').update(row).eq('id', storeId).select().single();
 }
 export async function updateAdminStore(storeId, changes) {
@@ -78,6 +80,7 @@ export async function updateAdminStore(storeId, changes) {
   if (changes.area !== undefined) row.address_text = changes.area;
   if (changes.description !== undefined) row.description = changes.description;
   if (changes.phone !== undefined) row.phone_or_whatsapp = changes.phone;
+  if (changes.coverImage !== undefined) row.cover_image = changes.coverImage;
   return supabase.from('stores').update(row).eq('id', storeId).select().single();
 }
 export async function deleteStoreRecord(storeId) {

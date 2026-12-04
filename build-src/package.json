@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node scripts/create-pages-404.mjs",
-    "build:android-web": "vite build --base=./",
+    "build:android-web": "vite build --mode android",
+    "preview": "vite preview --host 127.0.0.1",
     "android:add": "cap add android",
     "android:setup": "npm run build && cap add android && node scripts/configure-android.mjs && cap sync android && powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/configure-android-icons.ps1",
     "android:sync": "npm run build:android-web && cap sync android && node scripts/configure-android.mjs && powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/configure-android-icons.ps1",

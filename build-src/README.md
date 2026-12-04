@@ -21,6 +21,7 @@ npm run dev
 4. `supabase-migration-admin-login.sql`
 5. `supabase-migration-live-sync.sql`
 6. `supabase-migration-realtime.sql`
+7. `supabase-migration-store-cover.sql`
 
 لإنشاء حساب التاجر دون OTP، عطّل **Confirm email** ضمن إعدادات Supabase Auth لمزوّد Email. عند بقاء تأكيد البريد مفعلاً لن يسمح التطبيق بإنشاء المتجر قبل وجود جلسة Auth، ويعرض إرشاداً واضحاً.
 
