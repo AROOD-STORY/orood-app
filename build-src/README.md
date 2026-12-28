@@ -23,6 +23,7 @@ npm run dev
 6. `supabase-migration-realtime.sql`
 7. `supabase-migration-store-cover.sql`
 8. `supabase-migration-no-profiles.sql`
+9. `supabase-migration-final.sql` (ينشئ حاوية `orood-media` وسياساتها، ويفعّل Realtime، ويضبط صلاحيات الإدارة الكاملة)
 
 لإنشاء حساب التاجر دون OTP، عطّل **Confirm email** ضمن إعدادات Supabase Auth لمزوّد Email. عند بقاء تأكيد البريد مفعلاً لن يسمح التطبيق بإنشاء المتجر قبل وجود جلسة Auth، ويعرض إرشاداً واضحاً.
 
@@ -30,7 +31,16 @@ npm run dev
 
 البيانات العامة تُقرأ من `stores` و`offers` و`banners` و`notifications`. لوحة الإدارة والتاجر تكتب مباشرة إلى Supabase، وتُحدّث الواجهات عبر Realtime مع إعادة الجلب عند عودة التطبيق إلى الواجهة. يجب أن تسمح سياسات RLS للمستخدمين المصرح لهم بالعمليات الملائمة لأدوارهم.
 
-اختيار الصور يتم من منتقي الملفات/المعرض (`accept="image/*"`) دون فرض فتح الكاميرا. يرفع التطبيق الصور إلى bucket `offer-images` ويستخدم صورة مضغوطة داخل سجل العرض كحل احتياطي عند تعذر الرفع.
+اختيار الصور يتم من منتقي الملفات/المعرض (`accept="image/*"`) دون فرض فتح الكاميرا. تُضغط جميع الصور على جهاز العميل بصيغة JPEG أقل من 80KB ثم تُرفع إلى bucket `orood-media` ضمن `stores/{storeId}/{cover|offers|banners}/{uuid}.jpg`، ويُحفظ رابط `publicUrl` فقط. تعرض البطاقات الصور بـ `loading="lazy"`.
+
+## لوحة الإدارة المستقلة
+
+لوحة الإدارة منفصلة تماماً عن تطبيق الزبون والتاجر ونسخة Android، ولا تظهر لها روابط أو أزرار داخل التطبيق. تصل إليها من:
+
+- الويب: `https://arood-story.github.io/orood-app/admin-95.html`
+- المصدر: `public/admin-95.html`
+
+تسجّل الدخول بحساب إدارة Supabase المصرّح له في `admin@orood.app` أو في `public.app_settings` (`admin_email` / `admin_emails`). تتحكم هذه اللوحة في المتاجر والتجار والعروض والبنرات والإشعارات، مع تحديث فوري عبر Realtime.
 
 ## البناء
 

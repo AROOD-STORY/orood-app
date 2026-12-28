@@ -5,6 +5,7 @@ export const supabaseConfig = {
   url: import.meta.env.VITE_SUPABASE_URL || '',
   anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || ''
 };
+export const MEDIA_BUCKET = 'orood-media';
 
 export const isSupabaseConfigured = () => Boolean(supabaseConfig.url && supabaseConfig.anonKey);
 let client;
@@ -16,7 +17,7 @@ export async function createSupabaseClient() {
 
 export async function registerMerchant({ email, password, name, ownerName, phone }) {
   const supabase = await createSupabaseClient();
-  return supabase.auth.signUp({ email, password, options: { emailRedirectTo: 'https://arood-story.github.io/orood-app/', data: { full_name: ownerName || name, store_name: name, phone_or_username: phone, role: 'merchant' } } });
+  return supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + window.location.pathname, data: { full_name: ownerName || name, store_name: name, phone_or_username: phone, role: 'merchant' } } });
 }
 export async function verifySignupOtp(email, token) {
   const supabase = await createSupabaseClient();
@@ -71,7 +72,10 @@ export async function updateMerchantStore(storeId, changes) {
   const supabase = await createSupabaseClient();
   const row = {};
   if (changes.name !== undefined) row.name = changes.name;
+  if (changes.category !== undefined) row.category_name = changes.category;
   if (changes.area !== undefined) row.address_text = changes.area;
+  if (changes.phone !== undefined) row.phone_or_whatsapp = changes.phone;
+  if (changes.description !== undefined) row.description = changes.description;
   if (changes.isOpen !== undefined) row.is_open = changes.isOpen;
   if (changes.openTime !== undefined) row.open_time = changes.openTime;
   if (changes.closeTime !== undefined) row.close_time = changes.closeTime;
@@ -86,11 +90,16 @@ export async function updateAdminStore(storeId, changes) {
   if (changes.area !== undefined) row.address_text = changes.area;
   if (changes.description !== undefined) row.description = changes.description;
   if (changes.phone !== undefined) row.phone_or_whatsapp = changes.phone;
+  if (changes.isOpen !== undefined) row.is_open = changes.isOpen;
+  if (changes.openTime !== undefined) row.open_time = changes.openTime;
+  if (changes.closeTime !== undefined) row.close_time = changes.closeTime;
   if (changes.coverImage !== undefined) row.cover_image = changes.coverImage;
   return supabase.from('stores').update(row).eq('id', storeId).select().single();
 }
 export async function deleteStoreRecord(storeId) {
   const supabase = await createSupabaseClient();
+  const { data: offers } = await supabase.from('offers').select('id').eq('store_id', storeId);
+  if (offers?.length) await supabase.from('offers').delete().eq('store_id', storeId);
   return supabase.from('stores').delete().eq('id', storeId);
 }
 export async function merchantOffers(storeId) {
@@ -136,6 +145,9 @@ export async function uploadPublicImage(bucket, file, path) {
   if (error) return { data: null, error };
   const { data: publicData } = supabase.storage.from(bucket).getPublicUrl(data.path);
   return { data: { ...data, publicUrl: publicData.publicUrl }, error: null };
+}
+export async function uploadMedia(file, path) {
+  return uploadPublicImage(MEDIA_BUCKET, file, path);
 }
 export async function deleteOfferRecord(offerId) {
   const supabase = await createSupabaseClient();
