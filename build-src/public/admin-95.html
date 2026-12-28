@@ -66,9 +66,11 @@
       <div class="pill">وصول مقيّد · الإدارة فقط</div>
       <h1>لوحة إدارة عروض</h1>
       <p>هذه الصفحة مستقلة تماماً عن تطبيق الزبون والتاجر ونسخة الأندرويد. سجّل بحساب إدارة Supabase للمتابعة.</p>
+      <button id="adminGoogleButton" class="btn wide" type="button">المتابعة بحساب Google / Gmail</button>
+      <div style="display:flex;align-items:center;gap:10px;margin:13px 0;color:var(--muted);font-size:11px"><span style="height:1px;background:var(--line);flex:1"></span>أو بالبريد وكلمة المرور<span style="height:1px;background:var(--line);flex:1"></span></div>
       <div class="field"><label>بريد الإدارة</label><input name="email" type="email" required autocomplete="username" placeholder="admin@orood.app"/></div>
       <div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password"/></div>
-      <p id="loginError" class="notice" hidden></p>
+      <p id="loginError" class="notice" role="alert" aria-live="assertive" hidden></p>
       <button class="btn primary wide" type="submit">دخول لوحة الإدارة ←</button>
     </form>
   </section>
