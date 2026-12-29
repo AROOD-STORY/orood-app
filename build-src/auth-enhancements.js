@@ -18,6 +18,7 @@ export async function installEnhancements(ui) {
   let persistedUserRole=localStorage.getItem('orood_user_role')||localStorage.getItem('wafra-role')||'';
   let customerProfile=(()=>{try{return JSON.parse(localStorage.getItem('orood_customer_profile')||localStorage.getItem('oroud-customer-profile')||'null')}catch{return null}})();
   let merchantSession=(()=>{try{return JSON.parse(localStorage.getItem('orood_merchant_session')||'null')}catch{return null}})();
+  let merchantOAuthPending=localStorage.getItem('orood_merchant_oauth_pending')==='1';
   let auth = { role: null, user: null, profile: null, storeId: null, demo: false };
   let signupDraft = null;
   let pendingApplications = [];
@@ -46,6 +47,7 @@ export async function installEnhancements(ui) {
   let favoriteView = 'offers';
   const requestedOfferId = new URLSearchParams(location.search).get('offer');
   const isAdminRoute=()=>location.pathname.endsWith('/admin-95.html')||location.pathname.endsWith('admin-95.html');
+  const cleanOAuthUrl=()=>{if(location.hash||location.search.includes('code=')||location.search.includes('access_token=')){const clean=new URL(location.href);for(const key of ['code','access_token','refresh_token','token_type','expires_in','expires_at','type','error','error_code','error_description'])clean.searchParams.delete(key);clean.hash='';history.replaceState({},document.title,clean.pathname+clean.search);}};
   let otpCooldownTimer=null;
   let requestedOfferHandled = false;
   const savedTheme = localStorage.getItem('oroud-theme');
@@ -184,7 +186,7 @@ export async function installEnhancements(ui) {
   async function beginGoogleMerchantAuth(){
     if(!realAuth)throw new Error('تسجيل Google متاح بعد ربط Supabase.');
     localStorage.setItem('orood_merchant_oauth_pending','1');
-    try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+window.location.pathname,scopes:'email profile'}});if(error)throw error;}
+    try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}
     catch(error){localStorage.removeItem('orood_merchant_oauth_pending');throw error;}
   }
 
@@ -299,14 +301,14 @@ export async function installEnhancements(ui) {
   ui.setRenderAdmin(renderAdmin);
 
   function renderMerchantLogin() {
-    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="welcome">→ الرجوع</button><form id="merchantLoginForm" class="access-card"><div class="access-icon">♙</div><span class="welcome-kicker">بوابة التجار</span><h1>دخول التاجر</h1><p>سجّل بالبريد الإلكتروني وكلمة المرور أو بحساب Google / Gmail.</p><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="username" placeholder="name@example.com"/></div><div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">دخول إلى لوحة التاجر ←</button>${realAuth?'<button type="button" class="outline-button wide-button" data-google-merchant>المتابعة بحساب Google / Gmail</button>':'<small class="access-note">اضبط مفاتيح Supabase لإتاحة دخول التاجر.</small>'}<button type="button" class="text-link" data-view="merchant-signup">فتح حساب تاجر / إنشاء متجر جديد</button></form></section>`;
+    app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="welcome">→ الرجوع</button><form id="merchantLoginForm" class="access-card"><div class="access-icon">♙</div><span class="welcome-kicker">بوابة التجار</span><h1>دخول التاجر</h1><p>المتابعة بحساب Google / Gmail هي الطريقة الأسرع والأكثر أماناً.</p><button type="button" class="primary-button wide-button" data-google-merchant>المتابعة بحساب Google / Gmail</button><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="username" placeholder="name@example.com"/></div><div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"/></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">دخول إلى لوحة التاجر ←</button>${realAuth?'<small class="access-note">يمكنك أيضاً استخدام البريد وكلمة المرور.</small>':'<small class="access-note">اضبط مفاتيح Supabase لإتاحة دخول التاجر.</small>'}<button type="button" class="text-link" data-view="merchant-signup">فتح حساب تاجر / إنشاء متجر جديد</button></form></section>`;
     app.querySelector('[data-view="merchant-signup"]')?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();state.view='merchant-signup';ui.render();showToast('فتح نموذج طلب المتجر');});
     app.querySelector('[data-google-merchant]')?.addEventListener('click',()=>beginGoogleMerchantAuth().catch(error=>setNotice(document.querySelector('#merchantLoginForm'),errorText(error),true)));
 
   }
 
   function renderCustomerProfile() {
-    app.innerHTML=`<section class="access-screen customer-profile-screen"><div class="access-card"><div class="welcome-brand"><img class="welcome-logo" src="${logoUrl}" alt="عروض"/></div><span class="welcome-kicker">خطوة واحدة للبدء</span><h1>أهلاً بك في عروض</h1><p>أدخل اسمك وعمرك وابدأ فوراً. يمكنك تحديد GPS الآن أو لاحقاً لعرض المسافات الحقيقية.</p><form id="customerProfileForm"><div class="field"><label for="customerName">الاسم الكامل *</label><input id="customerName" name="name" required maxlength="60" autocomplete="name" value="${escapeHtml(customerProfile?.name||'')}" placeholder="اكتب اسمك"/></div><div class="field"><label for="customerAge">العمر *</label><input id="customerAge" name="age" type="number" min="10" max="100" inputmode="numeric" required value="${escapeHtml(customerProfile?.age||'')}" placeholder="العمر بالسنوات"/></div><button type="button" class="outline-button wide-button" id="onboardingGps">⌖ السماح بالموقع الدقيق وتحديد موقعي</button><small class="field-hint" data-location-status>${currentPosition?`تم تحديد الموقع: ${escapeHtml(localStorage.getItem('oroud-location')||'موقعك الحالي')}`:'يمكنك البدء الآن؛ حدد GPS لاحقاً لحساب المسافة الحقيقية.'}</small><button type="button" class="outline-button wide-button" id="enableNotifications">تفعيل إشعارات التطبيق</button><small class="field-hint">نستخدم أذونات الصور/الكاميرا عند اختيار صورة العرض فقط؛ لا نطلب الوصول العام للتخزين.</small><input type="hidden" name="latitude" value="${currentPosition?.lat??''}"/><input type="hidden" name="longitude" value="${currentPosition?.lng??''}"/><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">ابدأ التصفح</button></form></div></section>`;
+    app.innerHTML=`<section class="access-screen customer-profile-screen"><div class="access-card"><div class="welcome-brand"><img class="welcome-logo" src="${logoUrl}" alt="عروض"/></div><span class="welcome-kicker">خطوة واحدة للبدء</span><h1>أهلاً بك في عروض</h1><p>أدخل اسمك وعمرك وابدأ فوراً. يمكنك تحديد GPS الآن أو لاحقاً لعرض المسافات الحقيقية.</p><form id="customerProfileForm"><div class="field"><label for="customerName">الاسم الكامل *</label><input id="customerName" name="name" maxlength="60" autocomplete="name" value="${escapeHtml(customerProfile?.name||'')}" placeholder="الاسم (اختياري)"/></div><div class="field"><label for="customerAge">العمر *</label><input id="customerAge" name="age" type="number" min="10" max="100" inputmode="numeric" value="${escapeHtml(customerProfile?.age||'')}" placeholder="العمر (اختياري)"/></div><button type="button" class="outline-button wide-button" id="onboardingGps">⌖ السماح بالموقع الدقيق وتحديد موقعي</button><small class="field-hint" data-location-status>${currentPosition?`تم تحديد الموقع: ${escapeHtml(localStorage.getItem('oroud-location')||'موقعك الحالي')}`:'يمكنك البدء الآن؛ حدد GPS لاحقاً لحساب المسافة الحقيقية.'}</small><button type="button" class="outline-button wide-button" id="enableNotifications">تفعيل إشعارات التطبيق</button><small class="field-hint">نستخدم أذونات الصور/الكاميرا عند اختيار صورة العرض فقط؛ لا نطلب الوصول العام للتخزين.</small><input type="hidden" name="latitude" value="${currentPosition?.lat??''}"/><input type="hidden" name="longitude" value="${currentPosition?.lng??''}"/><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">ابدأ التصفح</button></form></div></section>`;
   }
 
   function renderMerchantSignup() {
@@ -330,9 +332,8 @@ export async function installEnhancements(ui) {
   }
 
   function renderAdminLogin() {
-    app.innerHTML = `<section class="access-screen"><form id="adminLoginForm" class="access-card"><div class="access-icon">⚙</div><span class="welcome-kicker">وصول مقيّد</span><h1>دخول الإدارة</h1><p>أدخل بريد المدير وكلمة المرور للمتابعة.</p><div class="field"><label>البريد الإلكتروني</label><input name="email" type="email" required autocomplete="username"/></div><div class="field"><label>كلمة المرور</label><div class="password-input-wrap"><input name="password" type="password" required autocomplete="current-password"/><button type="button" class="password-toggle" aria-label="إظهار كلمة المرور" data-password-toggle>◉</button></div></div><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">تحقق وافتح لوحة الإدارة</button>${realAuth?'':'<small class="access-note">لوحة الإدارة متاحة بعد ربط Supabase.</small>'}</form></section>`;
+    app.innerHTML=`<section class="access-screen"><div class="access-card"><div class="access-icon">⚙</div><span class="welcome-kicker">وصول مقيّد</span><h1>دخول الإدارة</h1><p>استخدم حساب Google المصرح به لفتح لوحة الإدارة.</p><button type="button" class="primary-button wide-button" data-admin-google>المتابعة بحساب Google / Gmail</button><p data-auth-notice hidden></p></div></section>`;
   }
-
   function renderMobileNav() {
     let nav = document.querySelector('.mobile-nav');
     if (!nav) { nav = document.createElement('nav'); nav.className = 'mobile-nav'; document.body.append(nav); }
@@ -613,7 +614,7 @@ export async function installEnhancements(ui) {
   }
   function renderMerchantPending(){
     const store=getStore(auth.storeId||state.merchantStoreId);
-    app.innerHTML=`<section class="access-screen"><div class="access-card approval-wait-card"><div class="access-icon">✓</div><span class="welcome-kicker">تم استلام الطلب</span><h1>تم استلام طلب متجرك</h1><p>جاري انتظار موافقة الإدارة. سيظهر المتجر والعروض للزبائن فور اعتماد الطلب.</p>${store?`<div class="approval-summary"><strong>${escapeHtml(store.name)}</strong><span>${escapeHtml(store.category)} · ${escapeHtml(store.area)}</span><small>الحالة: pending_review</small></div>`:''}<button type="button" class="outline-button wide-button" data-action="logout">تسجيل الخروج</button></div></section>`;
+    app.innerHTML=`<section class="access-screen"><div class="access-card approval-wait-card"><div class="access-icon">✓</div><span class="welcome-kicker">تم استلام الطلب</span><h1>تم إرسال طلبك بنجاح</h1><p>جاري معالجة الطلب وفي انتظار موافقة الإدارة. ستفتح لوحة التاجر تلقائياً بعد الاعتماد.</p>${store?`<div class="approval-summary"><strong>${escapeHtml(store.name)}</strong><span>${escapeHtml(store.category)} · ${escapeHtml(store.area)}</span><small>الحالة: pending_review</small></div>`:''}<button type="button" class="outline-button wide-button" data-action="logout">تسجيل الخروج</button></div></section>`;
   }
   function renderMerchantRejected(){
     const store=getStore(auth.storeId||state.merchantStoreId);
@@ -962,9 +963,9 @@ export async function installEnhancements(ui) {
     }
     if(form.id==='customerProfileForm'){
       event.preventDefault();event.stopImmediatePropagation();
-      const name=form.elements.namedItem('name').value.trim(),age=Number(form.elements.namedItem('age').value);
-      if(name.length<3){setNotice(form,'يرجى إدخال اسم صحيح (3 أحرف على الأقل)',true);return;}
-      if(!Number.isInteger(age)||age<10||age>100){setNotice(form,'العمر غير صحيح، الحد الأدنى المسموح به هو 10 سنوات',true);return;}
+      const name=form.elements.namedItem('name').value.trim(),ageRaw=form.elements.namedItem('age').value.trim(),age=ageRaw?Number(ageRaw):null;
+      if(name&&name.length<3){setNotice(form,'يرجى إدخال اسم صحيح (3 أحرف على الأقل)',true);return;}
+      if(ageRaw&&(!Number.isInteger(age)||age<10||age>100)){setNotice(form,'العمر غير صحيح، الحد الأدنى المسموح به هو 10 سنوات',true);return;}
       const rawLat=form.elements.namedItem('latitude').value.trim(),rawLng=form.elements.namedItem('longitude').value.trim();
       const gpsLat=rawLat?Number(rawLat):NaN,gpsLng=rawLng?Number(rawLng):NaN;
       if((rawLat||rawLng)&&(!Number.isFinite(gpsLat)||!Number.isFinite(gpsLng))){setNotice(form,'إحداثيات GPS غير صالحة. أعد تحديد الموقع.',true);return;}
@@ -975,7 +976,7 @@ export async function installEnhancements(ui) {
         setCurrentLocation(null,'حدد موقعك');
         onboardingGpsLabel='';
       }
-      customerProfile={name,age,role:'customer',districtName:onboardingGpsLabel||'GPS غير محدد',location:currentPosition,savedAt:new Date().toISOString()};
+      customerProfile={name:name||'',age,role:'customer',districtName:onboardingGpsLabel||'GPS غير محدد',location:currentPosition,savedAt:new Date().toISOString()};
       localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile));
       localStorage.setItem('orood_user_role','customer');persistedUserRole='customer';localStorage.setItem('wafra-started','1');localStorage.setItem('wafra-role','customer');
       state.view='customer';ui.render();if(realAuth)void loadPublicData();return;
@@ -1044,10 +1045,7 @@ export async function installEnhancements(ui) {
     if(button.id==='favoriteHeaderButton'){event.preventDefault();event.stopImmediatePropagation();state.sort='المفضلة';state.showAllOffers=false;favoriteView='offers';ui.render();return;}
 
     if(button.dataset.role==='customer'){
-      event.preventDefault();event.stopImmediatePropagation();
-      if(customerProfile){localStorage.setItem('orood_user_role','customer');localStorage.setItem('wafra-role','customer');secureSetView('customer');}
-      else {state.view='customer-profile';ui.render();}
-      return;
+      event.preventDefault();event.stopImmediatePropagation();localStorage.setItem('orood_user_role','customer');localStorage.setItem('wafra-role','customer');state.view='customer';ui.render();if(realAuth)void loadPublicData();return;
     }
     if(button.dataset.imageSource){event.preventDefault();event.stopImmediatePropagation();const isBanner=button.dataset.imageSource.startsWith('banner-'),input=document.querySelector(isBanner?'#modalRoot [name="bannerImage"]':'#modalRoot [name="image"]');if(input){input.click();}return;}
     if(button.dataset.adminStoreAction){event.preventDefault();event.stopImmediatePropagation();try{const id=button.dataset.storeId,store=getStore(id)||pendingApplications.find(item=>String(item.id)===String(id));if(button.dataset.adminStoreAction==='edit'&&store)editAdminStore(store);else if(button.dataset.adminStoreAction==='delete')await deleteAdminStore(id);}catch(error){showToast(errorText(error));}return;}
@@ -1137,6 +1135,7 @@ export async function installEnhancements(ui) {
     }
 
 
+    if(button.hasAttribute('data-admin-google')){event.preventDefault();event.stopImmediatePropagation();beginGoogleMerchantAuth().catch(error=>setNotice(app.querySelector('.access-card'),errorText(error),true));return;}
     if (button.dataset.view) {
       event.preventDefault(); event.stopImmediatePropagation();
       const route = button.dataset.view === 'admin' ? 'admin-login'
@@ -1269,20 +1268,29 @@ export async function installEnhancements(ui) {
     try {
       const client=await createSupabaseClient();
       const {data:{session}}=await client.auth.getSession();
+      cleanOAuthUrl();
       if (session) {
         if(isAdminRoute()){
           const {data:allowed,error}=await isCurrentUserAdmin();
-          if(!error&&allowed){auth={role:'admin',user:session.user,profile:{id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,email:session.user.email,role:'admin',is_active:true},storeId:null,demo:false};state.view='admin';ui.render();void (async()=>{await loadPublicData();await refreshPending();ui.render();})().catch(error=>showToast(errorText(error)));}
-          else state.view='admin-login';
+          if(!error&&allowed&&String(session.user.email||'').toLowerCase()==='mhtdwn70@gmail.com'){auth={role:'admin',user:session.user,profile:{id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,email:session.user.email,role:'admin',is_active:true},storeId:null,demo:false};state.view='admin';ui.render();void (async()=>{await loadPublicData();await refreshPending();ui.render();})().catch(error=>showToast(errorText(error)));}
+          else {await client.auth.signOut();state.view='admin-login';}
           ui.render();return;
         }
         if(merchantOAuthPending){
+          const {data:existingStore,error:existingStoreError}=await merchantStore(session.user.id);
+          if(existingStoreError)throw existingStoreError;
+          if(existingStore){
+            auth={role:'merchant',user:session.user,profile:{id:session.user.id,name:existingStore.owner_name||existingStore.name,email:session.user.email,role:'merchant',is_active:true},storeId:existingStore.id,demo:false};
+            await loadPublicData();await loadMerchantWorkspace();persistMerchantSession();enterMerchantState();
+            localStorage.removeItem('orood_merchant_oauth_pending');merchantOAuthPending=false;return;
+          }
           auth.user=session.user;auth.profile={id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,role:'merchant',is_active:true};
           signupDraft={email:session.user.email,ownerName:session.user.user_metadata?.full_name||'',phone:session.user.user_metadata?.phone_or_username||''};
           state.view='merchant-signup';return;
         }
         const profile=await fetchProfile();
         auth.user=session.user; auth.profile=profile;
+        if(profile.role==='admin'&&String(session.user.email||'').toLowerCase()!=='mhtdwn70@gmail.com'){await signOut();throw new Error('غير مصرح لك بدخول لوحة الإدارة');}
         if (profile.role==='merchant') { await loadPublicData(); await loadMerchantWorkspace(); persistMerchantSession(); enterMerchantState(); }
         else if (profile.role==='admin') { await loadPublicData(); await refreshPending(); state.view=isAdminRoute()?'admin':'welcome'; }
         else { state.view=customerProfile?'customer':'customer-profile'; }
@@ -1309,6 +1317,8 @@ export async function installEnhancements(ui) {
   document.addEventListener('pointerdown',event=>{if(event.target.closest('.hero'))bannerPointerX=event.clientX;},{passive:true});
   document.addEventListener('pointerup',event=>{if(bannerPointerX===null)return;const delta=event.clientX-bannerPointerX;bannerPointerX=null;if(Math.abs(delta)>42&&state.view==='customer'){suppressBannerClick=true;rotatePromo(delta<0);setTimeout(()=>{suppressBannerClick=false;},500);}},{passive:true});
   await bootstrap();
+  const authClient=await createSupabaseClient().catch(()=>null);
+  authClient?.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_IN'&&nextSession){void bootstrap().then(()=>ui.render()).catch(error=>showToast(errorText(error)));}if(event==='SIGNED_OUT'){auth={role:null,user:null,profile:null,storeId:null,demo:false};localStorage.removeItem('orood_merchant_oauth_pending');merchantOAuthPending=false;if(isAdminRoute())state.view='admin-login';else state.view='welcome';ui.render();}});
   await startRealtimeSync();
   window.addEventListener('hashchange',()=>{if(isAdminRoute()){state.view=auth.role==='admin'?'admin':'admin-login';ui.render();if(auth.role==='admin')void refreshPending().then(()=>ui.render());}});
   window.addEventListener('popstate',()=>{if(isAdminRoute()&&auth.role!=='admin'){state.view='admin-login';ui.render();}});

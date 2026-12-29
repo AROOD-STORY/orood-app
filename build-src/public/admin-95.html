@@ -38,7 +38,7 @@
     .stat{background:#fff;border:1px solid var(--line);border-radius:13px;padding:14px}.stat small{color:var(--muted);display:block;font-size:11px}.stat b{font:800 24px 'DM Sans',sans-serif}
     .panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:var(--shadow)}
     .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-    .panel-head h2{margin:0;font-size:16px}.panel-head p{margin:2px 0 0;color:var(--muted);font-size:11px}
+    .panel-head h2{margin:0;font-size:16px}.panel-head p{margin:2px 0 0;color:var(--muted);font-size:11px}.pending-panel{border:2px solid #f0c45b;background:#fffdf5}.pending-badge{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:99px;background:#b77708;color:#fff;font-weight:800}
     .table-wrap{overflow:auto}.table{width:100%;border-collapse:collapse;text-align:right;min-width:760px}
     .table th,.table td{padding:10px 8px;border-bottom:1px solid #e9f0ea;vertical-align:middle;font-size:12px}
     .table th{color:var(--muted);font-size:11px;font-weight:600}.table tr:last-child td{border-bottom:0}
@@ -67,11 +67,9 @@
       <h1>لوحة إدارة عروض</h1>
       <p>هذه الصفحة مستقلة تماماً عن تطبيق الزبون والتاجر ونسخة الأندرويد. سجّل بحساب إدارة Supabase للمتابعة.</p>
       <button id="adminGoogleButton" class="btn wide" type="button">المتابعة بحساب Google / Gmail</button>
-      <div style="display:flex;align-items:center;gap:10px;margin:13px 0;color:var(--muted);font-size:11px"><span style="height:1px;background:var(--line);flex:1"></span>أو بالبريد وكلمة المرور<span style="height:1px;background:var(--line);flex:1"></span></div>
-      <div class="field"><label>بريد الإدارة</label><input name="email" type="email" required autocomplete="username" placeholder="admin@orood.app"/></div>
-      <div class="field"><label>كلمة المرور</label><input name="password" type="password" required autocomplete="current-password"/></div>
+      <div style="display:flex;align-items:center;gap:10px;margin:13px 0;color:var(--muted);font-size:11px"><span style="height:1px;background:var(--line);flex:1"></span>تسجيل Google الآمن<span style="height:1px;background:var(--line);flex:1"></span></div>
       <p id="loginError" class="notice" role="alert" aria-live="assertive" hidden></p>
-      <button class="btn primary wide" type="submit">دخول لوحة الإدارة ←</button>
+      <button class="btn primary wide" type="button" id="adminGoogleFallback" disabled>استخدم زر Google للدخول</button>
     </form>
   </section>
   <div id="adminShell" class="admin-shell">
