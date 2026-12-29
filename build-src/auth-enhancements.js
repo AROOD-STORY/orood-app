@@ -19,6 +19,7 @@ export async function installEnhancements(ui) {
   let customerProfile=(()=>{try{return JSON.parse(localStorage.getItem('orood_customer_profile')||localStorage.getItem('oroud-customer-profile')||'null')}catch{return null}})();
   let merchantSession=(()=>{try{return JSON.parse(localStorage.getItem('orood_merchant_session')||'null')}catch{return null}})();
   let merchantOAuthPending=localStorage.getItem('orood_merchant_oauth_pending')==='1';
+  let adminOAuthPending=localStorage.getItem('orood_admin_oauth_pending')==='1';
   let auth = { role: null, user: null, profile: null, storeId: null, demo: false };
   let signupDraft = null;
   let pendingApplications = [];
@@ -106,7 +107,7 @@ export async function installEnhancements(ui) {
   function getMerchantLockKey() { return `oroud-merchant-pin:${auth.user?.id || auth.storeId || state.merchantStoreId || 'device'}`; }
   function enterMerchantState() {
     const store=getStore(auth.storeId||state.merchantStoreId);
-    if(store&&store.approvalStatus!=='approved'){state.view=store.approvalStatus==='rejected'?'merchant-rejected':'merchant-pending';return;}
+    if(store&&store.approvalStatus!=='approved'){state.view=['rejected','suspended'].includes(store.approvalStatus)?'merchant-rejected':'merchant-pending';return;}
     merchantLocked=Boolean(localStorage.getItem(getMerchantLockKey()));state.view=merchantLocked?'merchant-locked':'merchant';
   }
   function persistMerchantSession(){if(auth.role==='merchant'&&auth.storeId){merchantSession={mode:'supabase',storeId:String(auth.storeId),email:auth.user?.email||'',userId:auth.user?.id||''};localStorage.setItem('orood_merchant_session',JSON.stringify(merchantSession));localStorage.setItem('orood_user_role','merchant');}}
@@ -135,14 +136,15 @@ export async function installEnhancements(ui) {
         const requested=await Geolocation.requestPermissions({permissions:['location','coarseLocation']});
         if(requested.location!=='granted'&&requested.coarseLocation!=='granted')throw new Error('location permission denied');
       }
-      const position=await Geolocation.getCurrentPosition({enableHighAccuracy:true,timeout:15000});
+      const position=await Geolocation.getCurrentPosition({enableHighAccuracy:true,timeout:15000,maximumAge:0});
       return {lat:position.coords.latitude,lng:position.coords.longitude,approximate:false};
     }
     if(!navigator.geolocation)throw new Error('Geolocation unavailable');
     const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
     return {lat:position.coords.latitude,lng:position.coords.longitude,approximate:false};
   }
-  async function reverseGeocode(position){try{const params=new URLSearchParams({format:'jsonv2',lat:String(position.lat),lon:String(position.lng),zoom:'16','accept-language':'ar'});const response=await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('reverse geocoding unavailable');const data=await response.json(),address=data.address||{},city=address.city||address.town||address.village||address.municipality||address.state||'',district=address.suburb||address.neighbourhood||address.quarter||address.county||'';return [city,district].filter(Boolean).join(' · ')||data.display_name?.split(',').slice(0,2).join(' · ')||'';}catch{return '';}}
+  async function reverseGeocode(position){const params=new URLSearchParams({format:'json',lat:String(position.lat),lon:String(position.lng),'accept-language':'ar'});const response=await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error(`خدمة تحديد اسم المنطقة غير متاحة (HTTP ${response.status}).`);const data=await response.json(),address=data.address||{},city=address.city||address.town||address.village||address.municipality||address.state||'',district=address.suburb||address.neighbourhood||address.quarter||address.county||'';return [city,district].filter(Boolean).join(' · ')||data.display_name?.split(',').slice(0,3).join(' · ')||'';}
+  function gpsErrorMessage(error){const message=String(error?.message||'').toLowerCase();if(error?.code===1||/permission|denied/.test(message))return 'تم رفض إذن الموقع. اسمح بالوصول إلى الموقع من إعدادات المتصفح ثم أعد المحاولة.';if(error?.code===2||/unavailable|position unavailable/.test(message))return 'تعذر تحديد الموقع الحالي. تحقق من تشغيل GPS واتصال الجهاز ثم أعد المحاولة.';if(error?.code===3||/timeout|timed out/.test(message))return 'انتهت مهلة تحديد الموقع بعد 15 ثانية. تحقق من تشغيل GPS ثم أعد المحاولة.';return error?.message||'تعذر تحديد الموقع. تحقق من إذن GPS واتصال الإنترنت ثم أعد المحاولة.';}
   function applyTheme(theme, persist = true) {
     document.documentElement.dataset.theme = theme;
     if (persist) localStorage.setItem('oroud-theme', theme);
@@ -188,6 +190,12 @@ export async function installEnhancements(ui) {
     localStorage.setItem('orood_merchant_oauth_pending','1');
     try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}
     catch(error){localStorage.removeItem('orood_merchant_oauth_pending');throw error;}
+  }
+  async function beginGoogleAdminAuth(){
+    if(!realAuth)throw new Error('تسجيل Google متاح بعد ربط Supabase.');
+    localStorage.setItem('orood_admin_oauth_pending','1');
+    try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}
+    catch(error){localStorage.removeItem('orood_admin_oauth_pending');adminOAuthPending=false;throw error;}
   }
 
   async function loadPublicData() {
@@ -315,7 +323,9 @@ export async function installEnhancements(ui) {
     const oauthEmail=auth.user?.email||'';
     const isOAuth=merchantOAuthPending&&Boolean(auth.user);
     app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="welcome">→ الرجوع</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>فتح حساب تاجر / إنشاء متجر جديد</h1><p>${isOAuth?'أكمل بيانات المتجر؛ بريدك مُعتمد من Google / Gmail.':'أدخل بيانات المتجر؛ يُحفظ الطلب في Supabase بحالة pending_review حتى تعتمده الإدارة.'}</p><div class="form-grid"><div class="field full"><label>اسم صاحب المتجر *</label><input name="ownerName" required minlength="3" maxlength="80" autocomplete="name" placeholder="الاسم الكامل لصاحب الطلب" value="${escapeHtml(auth.profile?.name||auth.user?.user_metadata?.full_name||'')}"/></div><div class="field"><label>اسم المتجر *</label><input name="name" required minlength="3" maxlength="80"/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" minlength="3" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field full" ${isOAuth?'hidden':''}><label>البريد الإلكتروني *</label><input name="email" type="email" ${isOAuth?'readonly':''} required autocomplete="email" value="${escapeHtml(oauthEmail)}"/></div><div class="field" ${isOAuth?'hidden':''}><label>كلمة المرور *</label><input name="password" type="password" minlength="6" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{6,}" title="6 خانات على الأقل، وتتضمن حرفاً إنجليزياً ورقماً." ${isOAuth?'':'required'} autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required inputmode="numeric" pattern="(77|78|73|71|70)[0-9]{7}" title="أدخل 9 أرقام يمنية تبدأ بـ 77 أو 78 أو 73 أو 71 أو 70." placeholder="771234567"/></div><div class="field full"><label>العنوان *</label><input name="areaDetail" required minlength="3" placeholder="المدينة / الحي / اسم الشارع أو معلم قريب"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint" data-store-location-status>يمكن تحديد الموقع عبر GPS أو إدخال الإحداثيات يدوياً.</p><div class="manual-coords"><input name="manualLatitude" inputmode="decimal" placeholder="خط العرض · مثال 14.5400"/><input name="manualLongitude" inputmode="decimal" placeholder="خط الطول · مثال 49.1300"/></div></div><div class="field full"><label>وصف المتجر *</label><textarea name="description" required minlength="3" maxlength="400" placeholder="اكتب وصفاً مختصراً عن المتجر"></textarea></div><div class="field full"><label>صورة خلفية / غلاف المتجر</label><input name="coverImage" type="file" accept="image/*"/><input name="coverImageUrl" type="hidden"/><img data-cover-preview class="store-cover-preview" alt="معاينة غلاف المتجر" hidden/></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p>${isOAuth?'':'<button type="button" class="outline-button wide-button" data-google-merchant>المتابعة بحساب Google / Gmail</button>'}<button class="primary-button wide-button" type="submit">إرسال طلب المتجر للمراجعة ←</button><small class="access-note">لن يظهر المتجر للزبائن قبل موافقة الإدارة.</small></form></section>`;
+    const signupForm=app.querySelector('#merchantSignupForm');
     app.querySelector('[data-view="welcome"]')?.addEventListener('click',()=>secureSetView('welcome'));
+    const googleButton=app.querySelector('[data-google-merchant]');if(googleButton){googleButton.classList.remove('outline-button');googleButton.classList.add('primary-button');signupForm?.insertBefore(googleButton,signupForm.querySelector('.form-grid'));}
     app.querySelector('[data-google-merchant]')?.addEventListener('click',()=>beginGoogleMerchantAuth().catch(error=>setNotice(document.querySelector('#merchantSignupForm'),errorText(error),true)));
 
   }
@@ -933,14 +943,18 @@ export async function installEnhancements(ui) {
   function openShareChoices(title,text,url){openModal('مشاركة العرض',`<p>${escapeHtml(title)}</p><p class="table-muted">اختر طريقة المشاركة؛ يتضمن النص رابط العرض ورابط تحميل التطبيق.</p><div class="share-targets"><a class="primary-button" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">مشاركة عبر واتساب</a><a class="outline-button" target="_blank" rel="noopener" href="https://t.me/share/url?text=${encodeURIComponent(text)}">مشاركة عبر تليجرام</a><button type="button" class="outline-button" data-copy-share="${encodeURIComponent(text)}">نسخ نص ورابط العرض</button></div>`,()=>true);}
 
   async function locateStore(form) {
+    const status=form.querySelector('[data-store-location-status]');
+    const latitude=form.elements.namedItem('latitude'),longitude=form.elements.namedItem('longitude'),address=form.elements.namedItem('areaDetail');
+    if(latitude)latitude.value='';if(longitude)longitude.value='';
     try {
       const point=await getDeviceCoordinates();
-      form.elements.namedItem('latitude').value=point.lat.toFixed(6);
-      form.elements.namedItem('longitude').value=point.lng.toFixed(6);
-      const label=await reverseGeocode(point);
-      const status=form.querySelector('[data-store-location-status]');if(status)status.textContent=`تم تثبيت موقع المتجر بدقة${label?` قرب ${label}`:''} (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}).`;
-      showToast('تم تحديد موقع المتجر بدقة عبر GPS.');
-    } catch { showToast('تعذّر تحديد الموقع. اسمح بالوصول للموقع ثم أعد المحاولة.'); }
+      latitude.value=point.lat.toFixed(6);
+      longitude.value=point.lng.toFixed(6);
+      let label='';try{label=await reverseGeocode(point);}catch(error){if(status)status.textContent=`تم تحديد GPS بنجاح (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)})، لكن تعذر تحميل اسم المنطقة: ${gpsErrorMessage(error)}`;showToast('تم تحديد GPS، وتعذر تحميل اسم المنطقة.');return;}
+      if(address&&label)address.value=label;
+      if(status)status.textContent=`تم تحديد الموقع بنجاح${label?` — ${label}`:''} (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}).`;
+      showToast('تم تحديد الموقع بنجاح.');
+    } catch(error) { if(status)status.textContent=gpsErrorMessage(error);showToast(gpsErrorMessage(error)); }
   }
 
   async function onSubmit(event) {
@@ -1024,8 +1038,9 @@ export async function installEnhancements(ui) {
     }
     if(button.id==='onboardingGps'){
       event.preventDefault();event.stopImmediatePropagation();
-      try{const point=await getDeviceCoordinates(),form=document.querySelector('#customerProfileForm');form.elements.namedItem('latitude').value=point.lat;form.elements.namedItem('longitude').value=point.lng;onboardingGpsLabel=await reverseGeocode(point)||'';const status=form.querySelector('[data-location-status]');if(status)status.textContent=`تم تحديد الموقع بدقة${onboardingGpsLabel?`: ${onboardingGpsLabel}`:''}؛ يمكنك بدء التصفح.`;showToast('تم تحديد موقعك بدقة.');}
-      catch{showToast('تعذر تحديد الموقع. اسمح بإذن الموقع الدقيق ثم أعد المحاولة.');}return;
+      const form=document.querySelector('#customerProfileForm'),status=form?.querySelector('[data-location-status]');
+      try{const point=await getDeviceCoordinates();form.elements.namedItem('latitude').value=point.lat;form.elements.namedItem('longitude').value=point.lng;setCurrentLocation(point,`GPS · ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`);let place='';try{place=await reverseGeocode(point);}catch(error){onboardingGpsLabel='';if(status)status.textContent=`تم تحديد GPS بنجاح (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)})، وتعذر تحميل اسم المنطقة: ${gpsErrorMessage(error)}`;showToast('تم تحديد GPS، وتعذر تحميل اسم المنطقة.');return;}onboardingGpsLabel=place;setCurrentLocation(point,place||`GPS · ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`,'',place);if(status)status.textContent=`تم تحديد الموقع بنجاح${place?` — ${place}`:''} (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}).`;showToast('تم تحديد الموقع بنجاح.');}
+      catch(error){if(status)status.textContent=gpsErrorMessage(error);showToast(gpsErrorMessage(error));}return;
     }
     if(button.id==='enableNotifications'){event.preventDefault();event.stopImmediatePropagation();await requestNotificationPermission();return;}
     if(button.dataset.favoriteType){event.preventDefault();event.stopImmediatePropagation();favoriteView=button.dataset.favoriteType;ui.render();return;}
@@ -1135,7 +1150,7 @@ export async function installEnhancements(ui) {
     }
 
 
-    if(button.hasAttribute('data-admin-google')){event.preventDefault();event.stopImmediatePropagation();beginGoogleMerchantAuth().catch(error=>setNotice(app.querySelector('.access-card'),errorText(error),true));return;}
+    if(button.hasAttribute('data-admin-google')){event.preventDefault();event.stopImmediatePropagation();beginGoogleAdminAuth().catch(error=>setNotice(app.querySelector('.access-card'),errorText(error),true));return;}
     if (button.dataset.view) {
       event.preventDefault(); event.stopImmediatePropagation();
       const route = button.dataset.view === 'admin' ? 'admin-login'
@@ -1271,17 +1286,27 @@ export async function installEnhancements(ui) {
       cleanOAuthUrl();
       if (session) {
         if(isAdminRoute()){
+          const email=String(session.user.email||'');
+          if(email.toLowerCase()!=='mhtdwn70@gmail.com'){await client.auth.signOut();localStorage.removeItem('orood_admin_oauth_pending');adminOAuthPending=false;state.view='admin-login';setTimeout(()=>showToast(`غير مصرح لك بدخول لوحة الإدارة: ${email||'بريد غير متاح'}`),0);ui.render();return;}
           const {data:allowed,error}=await isCurrentUserAdmin();
-          if(!error&&allowed&&String(session.user.email||'').toLowerCase()==='mhtdwn70@gmail.com'){auth={role:'admin',user:session.user,profile:{id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,email:session.user.email,role:'admin',is_active:true},storeId:null,demo:false};state.view='admin';ui.render();void (async()=>{await loadPublicData();await refreshPending();ui.render();})().catch(error=>showToast(errorText(error)));}
-          else {await client.auth.signOut();state.view='admin-login';}
+          if(error){await client.auth.signOut();state.view='admin-login';setTimeout(()=>showToast(`تعذر التحقق من صلاحية الأدمن عبر Supabase RPC: ${error.message}`),0);ui.render();return;}
+          if(!allowed){await client.auth.signOut();state.view='admin-login';setTimeout(()=>showToast(`Supabase رفض الصلاحية: is_admin أعاد ${JSON.stringify(allowed)} لحساب ${email}`),0);ui.render();return;}
+          auth={role:'admin',user:session.user,profile:{id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,email:session.user.email,role:'admin',is_active:true},storeId:null,demo:false};localStorage.removeItem('orood_admin_oauth_pending');adminOAuthPending=false;state.view='admin';ui.render();void (async()=>{await loadPublicData();await refreshPending();ui.render();})().catch(error=>showToast(errorText(error)));
           ui.render();return;
+        }
+        if(adminOAuthPending){
+          const email=String(session.user.email||'');
+          if(email.toLowerCase()!=='mhtdwn70@gmail.com'){await client.auth.signOut();localStorage.removeItem('orood_admin_oauth_pending');adminOAuthPending=false;state.view='admin-login';ui.render();setTimeout(()=>showToast(`غير مصرح لك بدخول لوحة الإدارة: ${email||'بريد غير متاح'}`),0);return;}
+          const {data:allowed,error}=await isCurrentUserAdmin();
+          if(error||!allowed){await client.auth.signOut();localStorage.removeItem('orood_admin_oauth_pending');adminOAuthPending=false;state.view='admin-login';ui.render();setTimeout(()=>showToast(error?`تعذر التحقق من صلاحية الأدمن عبر Supabase RPC: ${error.message}`:`Supabase رفض الصلاحية: is_admin أعاد ${JSON.stringify(allowed)} لحساب ${email}`),0);return;}
+          auth={role:'admin',user:session.user,profile:{id:session.user.id,name:session.user.user_metadata?.full_name||email,email,role:'admin',is_active:true},storeId:null,demo:false};localStorage.removeItem('orood_admin_oauth_pending');adminOAuthPending=false;state.view='admin';void (async()=>{await loadPublicData();await refreshPending();ui.render();})().catch(error=>showToast(errorText(error)));return;
         }
         if(merchantOAuthPending){
           const {data:existingStore,error:existingStoreError}=await merchantStore(session.user.id);
           if(existingStoreError)throw existingStoreError;
-          if(existingStore){
+      if(existingStore){
             auth={role:'merchant',user:session.user,profile:{id:session.user.id,name:existingStore.owner_name||existingStore.name,email:session.user.email,role:'merchant',is_active:true},storeId:existingStore.id,demo:false};
-            await loadPublicData();await loadMerchantWorkspace();persistMerchantSession();enterMerchantState();
+        await loadPublicData();if(existingStore.approval_status==='approved')await loadMerchantWorkspace();persistMerchantSession();enterMerchantState();
             localStorage.removeItem('orood_merchant_oauth_pending');merchantOAuthPending=false;return;
           }
           auth.user=session.user;auth.profile={id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,role:'merchant',is_active:true};
@@ -1318,7 +1343,7 @@ export async function installEnhancements(ui) {
   document.addEventListener('pointerup',event=>{if(bannerPointerX===null)return;const delta=event.clientX-bannerPointerX;bannerPointerX=null;if(Math.abs(delta)>42&&state.view==='customer'){suppressBannerClick=true;rotatePromo(delta<0);setTimeout(()=>{suppressBannerClick=false;},500);}},{passive:true});
   await bootstrap();
   const authClient=await createSupabaseClient().catch(()=>null);
-  authClient?.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_IN'&&nextSession){void bootstrap().then(()=>ui.render()).catch(error=>showToast(errorText(error)));}if(event==='SIGNED_OUT'){auth={role:null,user:null,profile:null,storeId:null,demo:false};localStorage.removeItem('orood_merchant_oauth_pending');merchantOAuthPending=false;if(isAdminRoute())state.view='admin-login';else state.view='welcome';ui.render();}});
+  authClient?.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_IN'&&nextSession){void bootstrap().then(()=>ui.render()).catch(error=>showToast(errorText(error)));}if(event==='SIGNED_OUT'){auth={role:null,user:null,profile:null,storeId:null,demo:false};localStorage.removeItem('orood_merchant_oauth_pending');localStorage.removeItem('orood_admin_oauth_pending');merchantOAuthPending=false;adminOAuthPending=false;if(isAdminRoute())state.view='admin-login';else state.view='welcome';ui.render();}});
   await startRealtimeSync();
   window.addEventListener('hashchange',()=>{if(isAdminRoute()){state.view=auth.role==='admin'?'admin':'admin-login';ui.render();if(auth.role==='admin')void refreshPending().then(()=>ui.render());}});
   window.addEventListener('popstate',()=>{if(isAdminRoute()&&auth.role!=='admin'){state.view='admin-login';ui.render();}});

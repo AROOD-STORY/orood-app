@@ -13,28 +13,26 @@ const mediaBucket='orood-media';
 
 const ADMIN_EMAIL='mhtdwn70@gmail.com';
 const cleanAuthUrl=()=>{if(location.hash||location.search.includes('code=')||location.search.includes('access_token=')){const clean=new URL(location.href);for(const key of ['code','access_token','refresh_token','token_type','expires_in','expires_at','type','error','error_code','error_description'])clean.searchParams.delete(key);clean.hash='';history.replaceState({},document.title,clean.pathname+clean.search);}};
-const isTrustedAdminSession=async()=>{const {data,error}=await client.auth.getUser();const user=data?.user;const email=String(user?.email||'').toLowerCase();return !error&&email===ADMIN_EMAIL;};
+const verifyAdminIdentity=async()=>{const {data,error}=await client.auth.getUser();const user=data?.user;const actualEmail=String(user?.email||'');if(error)return {ok:false,email:actualEmail||'(غير متاح)',reason:`خطأ Supabase أثناء التحقق من الجلسة: ${error.message}`};if(!user)return {ok:false,email:'(لا توجد جلسة)',reason:'لم يعِد Supabase مستخدماً موثقاً في الجلسة.'};if(actualEmail.toLowerCase()!==ADMIN_EMAIL)return {ok:false,email:actualEmail||'(بلا بريد)',reason:`البريد لا يطابق حساب الإدارة الوحيد ${ADMIN_EMAIL}.`};const {data:allowed,error:rpcError}=await client.rpc('is_admin');if(rpcError)return {ok:false,email:actualEmail,reason:`فشل استدعاء RPC is_admin: ${rpcError.message}`};if(allowed!==true)return {ok:false,email:actualEmail,reason:`أعاد RPC is_admin القيمة ${JSON.stringify(allowed)} بدلاً من true.`};return {ok:true,email:actualEmail,reason:''};};
+async function verifyAndEnter(nextSession){const check=await verifyAdminIdentity();if(!check.ok){await client.auth.signOut().catch(()=>{});session=null;app.classList.remove('ready');loginScreen.style.display='grid';showLoginError(check.email,check.reason);return;}await afterLogin(nextSession);}
 async function init(){
-  if(!config.url||!config.key){showLoginError('أضف إعدادات Supabase للبناء.');return;}
+  if(!config.url||!config.key){showLoginError('(غير متاح)','أضف إعدادات Supabase للبناء.');return;}
   client=createClient(config.url,config.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   document.querySelector('#adminGoogleButton').addEventListener('click',loginWithGoogle);
   const {data,error}=await client.auth.getSession();
-  if(error)showLoginError(`تعذر قراءة جلسة Google: ${error.message}`);
+  if(error)showLoginError('(غير متاح)',`تعذر قراءة جلسة Google: ${error.message}`);
   cleanAuthUrl();
-  if(data.session){if(await isTrustedAdminSession())await afterLogin(data.session);else{await client.auth.signOut();showLoginError('غير مصرح لك بدخول لوحة الإدارة');}}
-  client.auth.onAuthStateChange(async(event,next)=>{if(event==='SIGNED_IN'&&next){if(await isTrustedAdminSession())await afterLogin(next);else{await client.auth.signOut();showLoginError('غير مصرح لك بدخول لوحة الإدارة');}}if(event==='SIGNED_OUT'){session=null;app.classList.remove('ready');loginScreen.style.display='grid';}});
-}async function isAdmin(){const {data,error}=await client.rpc('is_admin');return !error&&data===true;}
+  if(data.session)await verifyAndEnter(data.session);
+  client.auth.onAuthStateChange((event,next)=>{if(event==='SIGNED_IN'&&next)setTimeout(()=>void verifyAndEnter(next).catch(err=>showLoginError(next.user?.email||'(غير متاح)',err.message||String(err))),0);if(event==='SIGNED_OUT'){session=null;app.classList.remove('ready');loginScreen.style.display='grid';}});
+}
 async function afterLogin(nextSession){
   session=nextSession;
-  const {data:allowed,error}=await client.rpc('is_admin');
-  if(error){showLoginError(error.message);await client.auth.signOut();return;}
-  if(!allowed){await client.auth.signOut();showLoginError('غير مصرح لك بدخول لوحة الإدارة');return;}
   document.querySelector('#loginError').hidden=true;
   loginScreen.style.display='none';app.classList.add('ready');document.querySelector('#adminEmail').textContent=session.user.email||'';
   await refresh();subscribe();
 }
-function showLoginError(message){const el=document.querySelector('#loginError');el.textContent=message;el.hidden=false;}
-async function loginWithGoogle(){try{const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(err){showLoginError(err.message||'تعذر بدء تسجيل الدخول بحساب Google');}}
+function showLoginError(email,reason){const el=document.querySelector('#loginError');el.textContent=`غير مصرح لك بدخول لوحة الإدارة · البريد: ${email} · السبب: ${reason}`;el.hidden=false;}
+async function loginWithGoogle(){try{const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(err){showLoginError('(غير متاح)',err.message||'تعذر بدء تسجيل الدخول بحساب Google');}}
 
 async function refresh(){
   if(!client||refreshBusy)return;refreshBusy=true;
