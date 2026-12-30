@@ -4,7 +4,7 @@ returns public.stores language plpgsql security definer set search_path=public,a
 declare result public.stores;
 begin
  if auth.uid() is null then raise exception 'Authentication required'; end if;
- update public.stores set name=coalesce(p_name,name),category_name=coalesce(p_category_name,category_name),address_text=coalesce(p_address_text,address_text),phone_or_whatsapp=coalesce(p_phone,phone_or_whatsapp),description=coalesce(p_description,description),is_open=coalesce(p_is_open,is_open),open_time=coalesce(p_open_time,open_time),close_time=coalesce(p_close_time,close_time),cover_image=coalesce(p_cover_image,cover_image) where id=p_store_id and merchant_id=auth.uid() and approval_status='approved' returning * into result;
+ update public.stores set name=coalesce(p_name,name),category_name=coalesce(p_category_name,category_name),address_text=coalesce(p_address_text,address_text),phone_or_whatsapp=coalesce(p_phone,phone_or_whatsapp),description=coalesce(p_description,description),is_open=coalesce(p_is_open,is_open),open_time=coalesce(p_open_time,open_time),close_time=coalesce(p_close_time,close_time),cover_image=coalesce(p_cover_image,cover_image) where id=p_store_id and merchant_id=auth.uid() and approval_status in ('approved','pending_review') returning * into result;
  if not found then raise exception 'Store not found or not approved'; end if; return result;
 end $$;
 revoke all on function public.update_merchant_store(text,text,text,text,text,text,boolean,time,time,text) from public;
