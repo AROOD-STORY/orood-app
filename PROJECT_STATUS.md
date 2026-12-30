@@ -21,3 +21,6 @@
 ## Not fully verified
 - A real merchant browser session uploading a file through Storage API was not available in this session.
 - Google OAuth and Android gallery return flow were not replayed here.
+
+- Supabase RPC was updated to allow the owning merchant to update an approved or pending store, so a cover can be uploaded immediately after application creation without changing ownership or approval status.
+- Latest commit: 33ca4d8.
