@@ -1,5 +1,5 @@
 import {
-  isSupabaseConfigured, createSupabaseClient, registerMerchant, verifySignupOtp,
+  isSupabaseConfigured, createSupabaseClient, oauthRedirectUrl, registerMerchant, verifySignupOtp,
   submitStoreApplication, signIn, signOut, currentProfile, isCurrentUserAdmin, merchantStore,
   merchantOffers, listApprovedStores, listAllStores, listActiveOffers, listPendingStores,
   reviewStoreApplication, updateOfferQuantity, saveOfferRecord, deleteOfferRecord, resendSignupOtp, updateMerchantStore,
@@ -34,7 +34,7 @@ export async function installEnhancements(ui) {
   let searchMode = 'stores';
   let merchantLocked = false;
 
-  for(const key of ['oroud-demo-stores','oroud-demo-offers','oroud-banners'])localStorage.removeItem(key);
+  // Keep old local drafts intact; remote data is authoritative but must not erase user work.
 
   let inbox=[];
   let lastChatResults=[];
@@ -76,14 +76,14 @@ export async function installEnhancements(ui) {
   });
   const asOffer = row => !row || typeof row !== 'object' ? null : ({
     id: row.id, dbId: row.id, storeId: row.store_id || row.storeId, title: row.title,
-    description: row.description || '', category:row.category_name||'', imageUrl: row.image_url || row.imageUrl || '',
+    description: row.description || '', category:row.category_name||'', imageUrl: row.image || row.image_url || row.imageUrl || '',
     old: Number(row.old_price ?? row.old), price: Number(row.new_price ?? row.price), discountPercent:Number(row.discount_percent)||0,
     qty: Number(row.quantity_available ?? row.qty), active: row.is_active ?? row.active,
     expiresAt: row.expires_at || row.expiresAt || '', emoji: row.emoji || '🏷️'
   });
   const asBanner = row => !row || typeof row !== 'object' ? null : ({ id:row.id, dbId:row.id, title:row.title || '', target:row.store?.name || '',
-    storeId:row.target_store_id || '', offerId:row.offer_id||'', description:row.description || '', category:row.category_name || '',
-    imageUrl:row.image_url || '', emoji:row.emoji || '🛍️', oldPrice:Number(row.old_price||0)||null,newPrice:Number(row.new_price||0)||null,discount:Number(row.discount_percent || 0),
+    storeId:row.store_id || row.target_store_id || '', offerId:row.offer_id||'', description:row.description || row.subtitle || '', category:row.category_name || '',
+    imageUrl:row.image || row.image_url || '', emoji:row.emoji || '🛍️', oldPrice:Number(row.old_price||0)||null,newPrice:Number(row.new_price||0)||null,discount:Number(row.discount_percent || 0),
     active:Boolean(row.is_active), order:Number(row.sort_order || 0) });
   const approved = s => !s?.approvalStatus || (s.approvalStatus === 'approved' && s.isActive !== false);
   const expired = o => o.expiresAt && new Date(o.expiresAt).getTime() <= Date.now();
@@ -188,13 +188,13 @@ export async function installEnhancements(ui) {
   async function beginGoogleMerchantAuth(){
     if(!realAuth)throw new Error('تسجيل Google متاح بعد ربط Supabase.');
     localStorage.setItem('orood_merchant_oauth_pending','1');
-    try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}
+    try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:oauthRedirectUrl(),scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}
     catch(error){localStorage.removeItem('orood_merchant_oauth_pending');throw error;}
   }
   async function beginGoogleAdminAuth(){
     if(!realAuth)throw new Error('تسجيل Google متاح بعد ربط Supabase.');
     localStorage.setItem('orood_admin_oauth_pending','1');
-    try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}
+    try{const client=await createSupabaseClient();const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:oauthRedirectUrl(),scopes:'email profile',queryParams:{prompt:'select_account'}}});if(error)throw error;}
     catch(error){localStorage.removeItem('orood_admin_oauth_pending');adminOAuthPending=false;throw error;}
   }
 
@@ -580,7 +580,7 @@ export async function installEnhancements(ui) {
   }
   function visibleNotices(){const role=auth.role||'customer',storeId=String(auth.storeId||state.merchantStoreId||'');return inbox.filter(item=>item.audience==='all'||(role==='customer'&&item.audience==='customer')||(role==='merchant'&&item.audience==='merchant'&&String(item.storeId)===storeId));}
   function showNoticeAlert(item){showToast(`${item.title}: ${item.message}`);try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){const context=new Audio(),osc=context.createOscillator(),gain=context.createGain();osc.frequency.value=880;gain.gain.value=.045;osc.connect(gain);gain.connect(context.destination);osc.start();osc.stop(context.currentTime+.12);osc.onended=()=>context.close();}}catch{}}
-  async function publishNotice(audience,title,message,storeId=''){if(!realAuth||auth.demo||!auth.user)throw new Error('تعذّر إرسال الإشعار دون اتصال Supabase وجلسة صالحة.');const client=await createSupabaseClient();const {data,error}=await client.from('notifications').insert({audience,store_id:storeId||null,title,message}).select('id,created_at').single();if(error)throw error;const local=notify(audience,title,message,storeId,data.id);local.createdAt=data.created_at;inbox.unshift(local);showNoticeAlert(local);}
+  async function publishNotice(audience,title,message,storeId=''){if(!realAuth||auth.demo||!auth.user)throw new Error('تعذّر إرسال الإشعار دون اتصال Supabase وجلسة صالحة.');const client=await createSupabaseClient();const {data,error}=await client.from('notifications').insert({audience,target_type:audience==='all'?'all':audience,store_id:storeId||null,title,body:message}).select('id,created_at').single();if(error)throw error;const local=notify(audience,title,message,storeId,data.id);local.createdAt=data.created_at;inbox.unshift(local);showNoticeAlert(local);}
   async function openNotifications(){if(auth.role==='admin'){openModal('طلبات المتاجر الجديدة',pendingApplications.map(s=>`<article class="application-row"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.email||'')} · ${escapeHtml(s.area||'')}</small></article>`).join('')||'<div class="empty-state">لا توجد طلبات معلقة.</div>',()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');return;}let items=[];if(realAuth){const client=await createSupabaseClient(),{data,error}=await client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;const role=auth.role||'customer',storeId=String(auth.storeId||'');items=(data||[]).filter(row=>row.audience==='all'||(role==='customer'&&row.audience==='customer')||(role==='merchant'&&row.audience==='merchant'&&String(row.store_id||'')===storeId)).map(row=>({id:row.id,audience:row.audience,storeId:row.store_id||'',title:row.title,message:row.message,createdAt:row.created_at,read:false}));}items.forEach(item=>item.read=true);openModal('الإشعارات',items.length?items.map(item=>`<article class="notice-row"><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.message)}</p><small>${new Date(item.createdAt).toLocaleString('ar-YE')}</small></article>`).join(''):'<div class="empty-state">لا توجد إشعارات جديدة.</div>',()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');}
 
   function chatMatches(raw){const q=raw.trim().toLocaleLowerCase('ar');return offers.filter(o=>o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))&&`${o.title} ${o.description} ${o.category} ${getStore(o.storeId)?.name||''} ${getStore(o.storeId)?.area||''}`.toLocaleLowerCase('ar').split(/[\s،.]+/).some(word=>word.length>1&&q.includes(word)));}
@@ -863,7 +863,7 @@ export async function installEnhancements(ui) {
 
   function installUnifiedStorageSync(){window.addEventListener('storage',event=>{if(event.key==='unified_orood_store'&&realAuth&&document.visibilityState==='visible')void loadPublicData();});}
 
-  async function startRealtimeSync(){if(!realAuth)return;try{const client=await createSupabaseClient();let refreshTimer=0,noticesBootstrapped=false;const scheduleRefresh=()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{try{await loadPublicData();await refreshNotices();if(auth.role==='admin')await refreshPending();if(auth.role==='merchant'&&auth.user)await loadMerchantWorkspace();ui.render();}catch(error){console.warn('Live refresh failed:',error);}},250);};const refreshNotices=async payload=>{try{const {data,error}=await client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;const next=(data||[]).map(row=>({id:row.id,audience:row.audience,storeId:row.store_id||'',title:row.title,message:row.message,createdAt:row.created_at,read:false}));const known=new Set(inbox.map(item=>String(item.id)));for(const item of next){if(noticesBootstrapped&&!known.has(String(item.id))&&(item.audience==='all'||item.audience==='customer'&&(!auth.role||auth.role==='customer')||item.audience==='merchant'&&auth.role==='merchant'&&String(item.storeId)===String(auth.storeId)))showNoticeAlert(item);}inbox=next;noticesBootstrapped=true;if(auth.role==='admin')await refreshPending();ui.render();}catch(error){console.warn('Could not refresh notifications:',error);}};await refreshNotices();client.channel('orood-unified-live-data').on('postgres_changes',{event:'*',schema:'public',table:'stores'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'offers'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'banners'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'notifications'},refreshNotices).subscribe();const refreshOnReturn=()=>{if(document.visibilityState==='visible')scheduleRefresh();};window.addEventListener('focus',refreshOnReturn);document.addEventListener('visibilitychange',refreshOnReturn);}catch(error){console.warn('Realtime sync is unavailable:',error);}}
+  async function startRealtimeSync(){if(!realAuth)return;try{const client=await createSupabaseClient();let refreshTimer=0,noticesBootstrapped=false;const scheduleRefresh=()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(async()=>{try{await loadPublicData();await refreshNotices();if(auth.role==='admin')await refreshPending();if(auth.role==='merchant'&&auth.user)await loadMerchantWorkspace();if(!document.querySelector('input:focus,textarea:focus,select:focus')&&!document.querySelector('#modalRoot .modal'))ui.render();}catch(error){console.warn('Live refresh failed:',error);}},250);};const refreshNotices=async()=>{try{const {data,error}=await client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;const next=(data||[]).map(row=>({id:row.id,audience:row.audience||row.target_type||'all',storeId:row.store_id||'',title:row.title,message:row.message||row.body||'',createdAt:row.created_at,read:false}));const known=new Set(inbox.map(item=>String(item.id)));for(const item of next){if(noticesBootstrapped&&!known.has(String(item.id))&&(item.audience==='all'||item.audience==='customer'&&(!auth.role||auth.role==='customer')||item.audience==='merchant'&&auth.role==='merchant'&&String(item.storeId)===String(auth.storeId)))showNoticeAlert(item);}inbox=next;noticesBootstrapped=true;if(auth.role==='admin')await refreshPending();if(!document.querySelector('input:focus,textarea:focus,select:focus')&&!document.querySelector('#modalRoot .modal'))ui.render();}catch(error){console.warn('Could not refresh notifications:',error);}};await refreshNotices();const channel=client.channel('orood-unified-live-data');for(const table of ['stores','offers','banners','notifications'])channel.on('postgres_changes',{event:'*',schema:'public',table},table==='notifications'?refreshNotices:scheduleRefresh);channel.subscribe();const refreshOnReturn=()=>{if(document.visibilityState==='visible')scheduleRefresh();};window.addEventListener('focus',refreshOnReturn);document.addEventListener('visibilitychange',refreshOnReturn);}catch(error){console.warn('Realtime sync is unavailable:',error);}}
 
   async function reviewApplication(storeId, decision) {
     const store = getStore(storeId) || pendingApplications.find(s=>String(s.id)===String(storeId));
@@ -950,7 +950,7 @@ export async function installEnhancements(ui) {
       const point=await getDeviceCoordinates();
       latitude.value=point.lat.toFixed(6);
       longitude.value=point.lng.toFixed(6);
-      let label='';try{label=await reverseGeocode(point);}catch(error){if(status)status.textContent=`تم تحديد GPS بنجاح (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)})، لكن تعذر تحميل اسم المنطقة: ${gpsErrorMessage(error)}`;showToast('تم تحديد GPS، وتعذر تحميل اسم المنطقة.');return;}
+      let label='';try{label=await reverseGeocode(point);}catch(error){if(status)status.textContent=`تم حفظ الإحداثيات (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}). تعذر تحميل اسم المنطقة: ${gpsErrorMessage(error)}`;showToast('تم حفظ الإحداثيات، وتعذر تحميل اسم المنطقة.');return;}
       if(address&&label)address.value=label;
       if(status)status.textContent=`تم تحديد الموقع بنجاح${label?` — ${label}`:''} (${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}).`;
       showToast('تم تحديد الموقع بنجاح.');

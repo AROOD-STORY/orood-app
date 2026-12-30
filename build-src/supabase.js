@@ -14,6 +14,11 @@ export async function createSupabaseClient() {
   client ??= createClient(supabaseConfig.url, supabaseConfig.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   return client;
 }
+export const oauthRedirectUrl = () => {
+  const url = new URL(window.location.href);
+  url.search = ''; url.hash = '';
+  return url.toString();
+};
 
 export async function registerMerchant({ email, password, name, ownerName, phone }) {
   const supabase = await createSupabaseClient();
@@ -116,21 +121,21 @@ export async function listAllStores() {
 }
 export async function listActiveOffers(admin = false) {
   const supabase = await createSupabaseClient();
-  let query = supabase.from('offers').select('*, stores(*)').order('created_at', { ascending: false });
-  if (!admin) query = query.eq('is_active', true).gt('quantity_available', 0);
+  let query = supabase.from('offers').select('*').order('created_at', { ascending: false });
+  if (!admin) query = query.eq('is_active', true).gt('quantity_available', 0).or('expires_at.is.null,expires_at.gt.' + new Date().toISOString());
   return query;
 }
 export async function listBanners(admin = false) {
   const supabase = await createSupabaseClient();
-  let query = supabase.from('banners').select('*, store:stores(name)').order('sort_order', { ascending: true });
+  let query = supabase.from('banners').select('*').order('sort_order', { ascending: true });
   if (!admin) query = query.eq('is_active', true);
   return query;
 }
 export async function saveBannerRecord(banner) {
   const supabase = await createSupabaseClient();
-  const row = { title: banner.title, description: banner.description || '', discount_percent: Number(banner.discount) || 0, old_price: banner.oldPrice || null, new_price: banner.newPrice || null,
-    category_name: banner.category || '', emoji: banner.emoji || '🛍️', image_url: banner.imageUrl || null,
-    target_store_id: banner.storeId || null, offer_id: banner.offerId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0 };
+  const row = { title: banner.title, subtitle: banner.description || '', description: banner.description || '', discount_percent: Number(banner.discount) || 0, old_price: banner.oldPrice || null, new_price: banner.newPrice || null,
+    category_name: banner.category || '', emoji: banner.emoji || '🛍️', image: banner.imageUrl || null,
+    store_id: banner.storeId || null, offer_id: banner.offerId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0 };
   return banner.dbId
     ? supabase.from('banners').update(row).eq('id', banner.dbId).select().single()
     : supabase.from('banners').insert(row).select().single();
@@ -171,7 +176,7 @@ export async function publishOffer(offer) {
 }
 export async function saveOfferRecord(storeId, offer) {
   const supabase = await createSupabaseClient();
-  const row = { store_id: storeId, title: offer.title, description: offer.description, category_name: offer.category || '', image_url: offer.imageUrl || null,
+  const row = { store_id: storeId, title: offer.title, description: offer.description, category_name: offer.category || '', image: offer.imageUrl || null,
     old_price: offer.old, new_price: offer.price, discount_percent: Math.max(0, Math.min(100, Math.round((1 - offer.price / offer.old) * 100))),
     quantity_available: offer.qty, is_active: offer.qty > 0,
     expires_at: offer.expiresAt || null };
