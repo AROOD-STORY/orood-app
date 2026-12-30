@@ -9,6 +9,8 @@
 - Removed the hard-coded merchant `+2 this week` statistic.
 - Added `build-src/supabase-repair-v3.sql` with repeatable text ID defaults, tolerant admin identity checking, the exact store application RPC signature, and schema reload.
 - Applied the concise equivalent SQL in Supabase SQL Editor and independently verified `is_admin`, `is_orood_admin`, `submit_store_application`, and ID defaults.
+- Re-ran the Realtime publication refresh in Supabase; the editor returned `Success. No rows returned`.
+- Follow-up commit `30fd532` scopes notification drafts to their own draft key.
 
 ## Verification
 - `node --check build-src/public/admin-95.js` passed.
