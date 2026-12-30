@@ -49,14 +49,13 @@
     .actions{display:flex;gap:6px;flex-wrap:wrap}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     .form-grid .full{grid-column:1/-1}.preview{display:block;max-width:220px;max-height:130px;object-fit:cover;border-radius:9px;margin-top:8px;border:1px solid var(--line)}
     .preview[hidden]{display:none}.empty{color:var(--muted);text-align:center;padding:28px 8px}
-    .toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#183827;color:#fff;padding:10px 18px;border-radius:9px;transition:.2s;z-index:99;font-size:12px}
+    .toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#198754;color:#fff;padding:10px 18px;border-radius:9px;transition:.2s;z-index:99;font-size:12px;max-width:calc(100vw - 28px);text-align:center}.toast.error{background:#c62828}.toast.warn{background:#d97706}
     .toast.show{opacity:1;transform:translate(-50%,0)}
     .modal-backdrop{position:fixed;inset:0;z-index:50;background:#0b2215aa;display:grid;place-items:center;padding:14px}
     .modal{width:min(640px,100%);max-height:90dvh;overflow:auto;background:#fff;border-radius:15px;padding:20px;box-shadow:0 20px 70px #06241344}
     .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.modal-head h3{margin:0;font-size:17px}
     .modal-foot{display:flex;gap:8px;justify-content:flex-start;margin-top:14px}
-    .toast.error{background:var(--red)}
-    @media(max-width:640px){.admin-main{padding:14px}.admin-topbar{padding:12px 14px}.form-grid{grid-template-columns:1fr}.form-grid .full{grid-column:auto}}
+    @media(max-width:640px){.admin-main{padding:14px}.admin-topbar{padding:12px 14px}.form-grid{grid-template-columns:1fr}.form-grid .full{grid-column:auto}.table-wrap{overflow-x:auto}.table{min-width:720px}.actions{display:flex;flex-wrap:wrap;gap:6px}.actions .btn{white-space:nowrap}.pending-panel .actions{min-width:260px}.modal{max-width:calc(100vw - 20px);max-height:90vh;overflow:auto}}
   </style>
   <script type="module" src="./admin-95.js"></script>
 </head>
