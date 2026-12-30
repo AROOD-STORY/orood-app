@@ -26,3 +26,5 @@
 
 ## Notification repair v4
 - Fixed trg_notify_new_offer schema mismatch and unified notification audience filtering.
+## Storage repair v5
+- Root cause: storage.objects policies evaluated storage.foldername(s.name) instead of storage.objects.name, so merchant uploads failed RLS. Corrected policies to evaluate the object path and constrain stores/{storeId}/{offers|cover|banners}.
