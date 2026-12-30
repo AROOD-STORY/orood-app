@@ -23,3 +23,6 @@
 - A live Google OAuth round trip and authenticated admin UI session.
 - Android native GPS permission and Storage upload on a physical device.
 - A full production merchant approval and customer propagation scenario with new test data.
+
+## Notification repair v4
+- Fixed trg_notify_new_offer schema mismatch and unified notification audience filtering.
