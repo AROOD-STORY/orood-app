@@ -33,6 +33,11 @@ export async function installEnhancements(ui) {
   let storeDetailFilter = 'all';
   let searchMode = 'stores';
   let merchantLocked = false;
+  const explicitView=new URLSearchParams(location.search).get('view');
+  const validExplicitView=['customer','merchant'].includes(explicitView)?explicitView:'';
+  const signupDraftKey=()=>`orood-store-application-draft:${auth.user?.id||'guest'}`;
+  function restoreSignupDraft(form){try{const draft=JSON.parse(localStorage.getItem(signupDraftKey())||'null');if(!draft)return;for(const [name,value] of Object.entries(draft)){const field=form.elements.namedItem(name);if(field&&field.type!=='file')field.value=value;}}catch{}}
+  function persistSignupDraft(form){try{const draft={};for(const field of form.elements){if(field.name&&field.type!=='file'&&field.type!=='password')draft[field.name]=field.value;}localStorage.setItem(signupDraftKey(),JSON.stringify(draft));}catch{}}
 
   // Keep old local drafts intact; remote data is authoritative but must not erase user work.
 
@@ -58,6 +63,8 @@ export async function installEnhancements(ui) {
   else if(persistedUserRole==='merchant'&&merchantSession?.mode==='demo'){localStorage.removeItem('orood_merchant_session');localStorage.removeItem('orood_user_role');persistedUserRole='';state.view='welcome';}
   if (isAdminRoute()) state.view = 'admin-login';
   if (requestedOfferId) state.view = customerProfile ? 'customer' : 'customer-profile';
+  else if(validExplicitView==='customer')state.view=customerProfile?'customer':'customer-profile';
+  else if(validExplicitView==='merchant')state.view='merchant-entry';
   else if (state.view === 'customer' && !customerProfile) state.view = 'customer-profile';
   const returningUser=(persistedUserRole==='customer'&&Boolean(customerProfile))||(persistedUserRole==='merchant'&&auth.role==='merchant');
   const shouldShowSplash=!returningUser&&!sessionStorage.getItem('oroud-splash-shown')&&!requestedOfferId&&!isAdminRoute()&&!['merchant-otp','merchant-login','merchant-signup'].includes(state.view);
@@ -252,7 +259,8 @@ export async function installEnhancements(ui) {
     return days ? `ينتهي خلال ${days} يوم و${hours} ساعة` : `ينتهي خلال ${hours}س ${mins}د ${secs}ث`;
   }
 
-  function secureSetView(view) {
+  function secureSetView(view, options={}) {
+    if(options.userInitiated&&validExplicitView){const url=new URL(location.href);url.searchParams.delete('view');history.replaceState({},document.title,url.pathname+url.search+url.hash);}
     if (view === 'customer' && !customerProfile) view = 'customer-profile';
     if (view === 'merchant') {
       if (auth.role !== 'merchant') view = 'merchant-entry';
@@ -262,7 +270,7 @@ export async function installEnhancements(ui) {
     }
     state.view = view;
     state.showAllOffers = false;
-    if (view === 'customer') { localStorage.setItem('wafra-started', '1'); if (realAuth) void loadPublicData(); }
+    if (view === 'customer') { localStorage.setItem('wafra-started', '1'); if(auth.role==='merchant'){localStorage.setItem('orood_user_role','merchant');localStorage.setItem('orood_merchant_session',JSON.stringify({mode:'supabase',storeId:String(auth.storeId||state.merchantStoreId||''),email:auth.user?.email||'',userId:auth.user?.id||''}));} if (realAuth) void loadPublicData(); }
     if (view === 'merchant') localStorage.setItem('wafra-started', '1');
     ui.render();
   }
@@ -324,6 +332,9 @@ export async function installEnhancements(ui) {
     const isOAuth=merchantOAuthPending&&Boolean(auth.user);
     app.innerHTML = `<section class="access-screen"><button class="back-link" data-view="welcome">→ الرجوع</button><form id="merchantSignupForm" class="access-card signup-card"><div class="access-icon">＋</div><span class="welcome-kicker">طلب انضمام متجر</span><h1>فتح حساب تاجر / إنشاء متجر جديد</h1><p>${isOAuth?'أكمل بيانات المتجر؛ بريدك مُعتمد من Google / Gmail.':'أدخل بيانات المتجر؛ يُحفظ الطلب في Supabase بحالة pending_review حتى تعتمده الإدارة.'}</p><div class="form-grid"><div class="field full"><label>اسم صاحب المتجر *</label><input name="ownerName" required minlength="3" maxlength="80" autocomplete="name" placeholder="الاسم الكامل لصاحب الطلب" value="${escapeHtml(auth.profile?.name||auth.user?.user_metadata?.full_name||'')}"/></div><div class="field"><label>اسم المتجر *</label><input name="name" required minlength="3" maxlength="80"/></div><div class="field"><label>الفئة *</label><select name="category" id="signupCategory" required>${categories.slice(1).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}<option value="__custom__">أخرى / كتابة تصنيف مخصص</option></select></div><div class="field full" data-custom-category hidden><label>النشاط التجاري المخصص *</label><input name="customCategory" minlength="3" maxlength="60" placeholder="مثال: محل عصائر أو ورشة"/></div><div class="field full" ${isOAuth?'hidden':''}><label>البريد الإلكتروني *</label><input name="email" type="email" ${isOAuth?'readonly':''} required autocomplete="email" value="${escapeHtml(oauthEmail)}"/></div><div class="field" ${isOAuth?'hidden':''}><label>كلمة المرور *</label><input name="password" type="password" minlength="6" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{6,}" title="6 خانات على الأقل، وتتضمن حرفاً إنجليزياً ورقماً." ${isOAuth?'':'required'} autocomplete="new-password"/></div><div class="field full"><label>رقم الجوال / واتساب *</label><input name="phone" type="tel" required inputmode="numeric" pattern="(77|78|73|71|70)[0-9]{7}" title="أدخل 9 أرقام يمنية تبدأ بـ 77 أو 78 أو 73 أو 71 أو 70." placeholder="771234567"/></div><div class="field full"><label>العنوان *</label><input name="areaDetail" required minlength="3" placeholder="المدينة / الحي / اسم الشارع أو معلم قريب"/></div><input name="latitude" type="hidden"/><input name="longitude" type="hidden"/><div class="field full"><p class="field-hint" data-store-location-status>يمكن تحديد الموقع عبر GPS أو إدخال الإحداثيات يدوياً.</p><div class="manual-coords"><input name="manualLatitude" inputmode="decimal" placeholder="خط العرض · مثال 14.5400"/><input name="manualLongitude" inputmode="decimal" placeholder="خط الطول · مثال 49.1300"/></div></div><div class="field full"><label>وصف المتجر *</label><textarea name="description" required minlength="3" maxlength="400" placeholder="اكتب وصفاً مختصراً عن المتجر"></textarea></div><div class="field full"><label>صورة خلفية / غلاف المتجر</label><input name="coverImage" type="file" accept="image/*"/><input name="coverImageUrl" type="hidden"/><img data-cover-preview class="store-cover-preview" alt="معاينة غلاف المتجر" hidden/></div></div><button type="button" class="outline-button gps-button" id="signupGps">⌖ تحديد موقع المتجر بدقة عبر GPS</button><p data-auth-notice hidden></p>${isOAuth?'':'<button type="button" class="outline-button wide-button" data-google-merchant>المتابعة بحساب Google / Gmail</button>'}<button class="primary-button wide-button" type="submit">إرسال طلب المتجر للمراجعة ←</button><small class="access-note">لن يظهر المتجر للزبائن قبل موافقة الإدارة.</small></form></section>`;
     const signupForm=app.querySelector('#merchantSignupForm');
+    restoreSignupDraft(signupForm);
+    signupForm?.addEventListener('input',()=>persistSignupDraft(signupForm));
+    signupForm?.addEventListener('change',()=>persistSignupDraft(signupForm));
     app.querySelector('[data-view="welcome"]')?.addEventListener('click',()=>secureSetView('welcome'));
     const googleButton=app.querySelector('[data-google-merchant]');if(googleButton){googleButton.classList.remove('outline-button');googleButton.classList.add('primary-button');signupForm?.insertBefore(googleButton,signupForm.querySelector('.form-grid'));}
     app.querySelector('[data-google-merchant]')?.addEventListener('click',()=>beginGoogleMerchantAuth().catch(error=>setNotice(document.querySelector('#merchantSignupForm'),errorText(error),true)));
@@ -1156,7 +1167,7 @@ export async function installEnhancements(ui) {
       const route = button.dataset.view === 'admin' ? 'admin-login'
         : button.dataset.view === 'merchant' ? 'merchant-entry' : button.dataset.view;
       if (document.querySelector('#modalRoot .modal-backdrop')) document.querySelector('#modalRoot').innerHTML = '';
-      secureSetView(route);
+      secureSetView(route,{userInitiated:true});
       return;
     }
     if (button.id === 'accountButton') {
@@ -1304,10 +1315,10 @@ export async function installEnhancements(ui) {
         if(merchantOAuthPending){
           const {data:existingStore,error:existingStoreError}=await merchantStore(session.user.id);
           if(existingStoreError)throw existingStoreError;
-      if(existingStore){
+          if(existingStore){
             auth={role:'merchant',user:session.user,profile:{id:session.user.id,name:existingStore.owner_name||existingStore.name,email:session.user.email,role:'merchant',is_active:true},storeId:existingStore.id,demo:false};
         await loadPublicData();if(existingStore.approval_status==='approved')await loadMerchantWorkspace();persistMerchantSession();enterMerchantState();
-            localStorage.removeItem('orood_merchant_oauth_pending');merchantOAuthPending=false;return;
+            localStorage.removeItem('orood_merchant_oauth_pending');merchantOAuthPending=false;if(validExplicitView==='customer'){state.view=customerProfile?'customer':'customer-profile';return;}return;
           }
           auth.user=session.user;auth.profile={id:session.user.id,name:session.user.user_metadata?.full_name||session.user.email,role:'merchant',is_active:true};
           signupDraft={email:session.user.email,ownerName:session.user.user_metadata?.full_name||'',phone:session.user.user_metadata?.phone_or_username||''};
@@ -1342,6 +1353,10 @@ export async function installEnhancements(ui) {
   document.addEventListener('pointerdown',event=>{if(event.target.closest('.hero'))bannerPointerX=event.clientX;},{passive:true});
   document.addEventListener('pointerup',event=>{if(bannerPointerX===null)return;const delta=event.clientX-bannerPointerX;bannerPointerX=null;if(Math.abs(delta)>42&&state.view==='customer'){suppressBannerClick=true;rotatePromo(delta<0);setTimeout(()=>{suppressBannerClick=false;},500);}},{passive:true});
   await bootstrap();
+  if(validExplicitView==='customer'&&auth.role==='merchant'){state.view=customerProfile?'customer':'customer-profile';}
+  else if(validExplicitView==='merchant'&&auth.role==='merchant')enterMerchantState();
+  if(validExplicitView){const url=new URL(location.href);url.searchParams.delete('view');history.replaceState({},document.title,url.pathname+url.search+url.hash);}
+  ui.render();
   const authClient=await createSupabaseClient().catch(()=>null);
   authClient?.auth.onAuthStateChange((event,nextSession)=>{if(event==='SIGNED_IN'&&nextSession){void bootstrap().then(()=>ui.render()).catch(error=>showToast(errorText(error)));}if(event==='SIGNED_OUT'){auth={role:null,user:null,profile:null,storeId:null,demo:false};localStorage.removeItem('orood_merchant_oauth_pending');localStorage.removeItem('orood_admin_oauth_pending');merchantOAuthPending=false;adminOAuthPending=false;if(isAdminRoute())state.view='admin-login';else state.view='welcome';ui.render();}});
   await startRealtimeSync();
