@@ -45,7 +45,7 @@ document.addEventListener('click',async e=>{if(!e.target.closest('#pickOfferImag
 
 
 const renderWelcomeBase=renderWelcome,renderCustomerBase=renderCustomer,renderMerchantBase=renderMerchant,renderAdminBase=renderAdmin,storeCardBase=storeCard,offerCardBase=offerCard;
-const appUi={state,stores,app,categories,categoryIcons,showToast,openModal,offerForm,persistUnifiedData:saveUnifiedData,getUnifiedData:()=>readUnifiedStore(),getBanners:()=>banners,setBanners:value=>{banners=Array.isArray(value)?value.filter(Boolean):[];},
+const appUi={state,stores,app,categories,categoryIcons,showToast,openModal,offerForm,persistUnifiedData:saveUnifiedData,getUnifiedData:()=>readUnifiedStore(),getBanners:()=>banners,setBanners:value=>{banners=Array.isArray(value)?value.filter(Boolean):[];},setCategories:value=>{if(Array.isArray(value)&&value.length){categories.splice(0,categories.length,'الكل',...value.filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i&&x!=='الكل'));}},
   getOffers:()=>offers,setOffers:value=>{offers=Array.isArray(value)?value.filter(Boolean):[];},render:()=>render(),
   get renderWelcome(){return renderWelcome},get renderMerchantEntry(){return renderMerchantEntry},
   get renderMerchantLogin(){return renderMerchantLogin},get renderMerchantSignup(){return renderMerchantSignup},

@@ -123,14 +123,16 @@ export async function listActiveOffers(admin = false) {
 export async function listBanners(admin = false) {
   const supabase = await createSupabaseClient();
   let query = supabase.from('banners').select('*').order('sort_order', { ascending: true });
-  if (!admin) query = query.eq('is_active', true);
+  if (!admin) query = query.eq('is_active', true).or('starts_at.is.null,starts_at.lte.' + new Date().toISOString()).or('ends_at.is.null,ends_at.gt.' + new Date().toISOString());
   return query;
 }
 export async function saveBannerRecord(banner) {
   const supabase = await createSupabaseClient();
   const row = { id: banner.dbId || `banner_${crypto.randomUUID().replaceAll('-', '')}`, title: banner.title, subtitle: banner.description || '', description: banner.description || '', discount_percent: Number(banner.discount) || 0, old_price: banner.oldPrice || null, new_price: banner.newPrice || null,
     category_name: banner.category || '', emoji: banner.emoji || '🛍️', image: banner.imageUrl || null,
-    store_id: banner.storeId || null, offer_id: banner.offerId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0 };
+    store_id: banner.storeId || null, offer_id: banner.offerId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0,
+    show_price: Boolean(banner.showPrice), show_discount: banner.showDiscount !== false, price_position: banner.pricePosition || 'bottom_start',
+    display_mode: banner.displayMode || 'image_only', placement: banner.placement || 'large', starts_at: banner.startsAt || null, ends_at: banner.endsAt || null, show_price: Boolean(banner.showPrice), show_discount: banner.showDiscount !== false, price_position: banner.pricePosition || 'bottom_start', discount_position: banner.discountPosition || 'top_end', text_color: banner.textColor || '#ffffff', image_fit: banner.imageFit || 'contain' };
   return banner.dbId
     ? supabase.from('banners').update(row).eq('id', banner.dbId).select().single()
     : supabase.from('banners').insert(row).select().single();
@@ -179,3 +181,14 @@ export async function saveOfferRecord(storeId, offer) {
     ? supabase.from('offers').update(row).eq('id', offer.dbId).select().single()
     : supabase.from('offers').insert(row).select().single();
 }
+
+
+// Additive v6 operations. Stores, offers, banners, and notifications keep their existing text IDs.
+export async function listCategories(){const supabase=await createSupabaseClient();return supabase.from('categories').select('*').eq('is_active',true).order('sort_order',{ascending:true});}
+export async function saveCategory(row){const supabase=await createSupabaseClient();const data={name_ar:row.name_ar,image_url:row.image_url||null,sort_order:Number(row.sort_order)||0,is_active:row.is_active!==false};const query=row.id?supabase.from('categories').update(data).eq('id',row.id):supabase.from('categories').insert(data);return query.select().single();}
+export async function listRatings(storeId){const supabase=await createSupabaseClient();let query=supabase.from('store_ratings').select('id,store_id,customer_id,rating,comment,is_visible,created_at,updated_at').order('created_at',{ascending:false});if(storeId!==undefined&&storeId!==null)query=query.eq('store_id',String(storeId));return query;}
+export async function saveRating(storeId,rating,comment=''){const supabase=await createSupabaseClient();const {data:{user},error:userError}=await supabase.auth.getUser();if(userError||!user)return {data:null,error:userError||new Error('يجب تسجيل الدخول لتقييم المتجر.')};return supabase.from('store_ratings').upsert({store_id:String(storeId),customer_id:user.id,rating:Number(rating),comment:String(comment).trim(),updated_at:new Date().toISOString()},{onConflict:'store_id,customer_id'}).select().single();}
+export async function markNotificationRead(notificationId){const supabase=await createSupabaseClient();const {data:{user},error:userError}=await supabase.auth.getUser();if(userError||!user)return {error:userError};return supabase.from('notification_reads').upsert({notification_id:String(notificationId),user_id:user.id,read_at:new Date().toISOString()},{onConflict:'notification_id,user_id'});}
+export async function listAppSettings(){const supabase=await createSupabaseClient();return supabase.from('app_settings').select('*').order('setting_key');}
+export async function saveAppSetting(key,value){const supabase=await createSupabaseClient();const {data:{user}}=await supabase.auth.getUser();return supabase.from('app_settings').upsert({setting_key:key,setting_value:String(value),updated_at:new Date().toISOString(),updated_by:user?.id||null},{onConflict:'setting_key'}).select().single();}
+export async function moderateRating(id,visible){const supabase=await createSupabaseClient();return supabase.from('store_ratings').update({is_visible:Boolean(visible),moderated_at:new Date().toISOString()}).eq('id',id).select().single();}
