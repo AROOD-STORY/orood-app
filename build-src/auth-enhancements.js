@@ -1041,6 +1041,7 @@ export async function installEnhancements(ui) {
     if (quickCard && !event.target.closest('button,a')) { const offer=offers.find(item=>String(item.id)===String(quickCard.dataset.quickView)); if(offer){event.preventDefault();event.stopImmediatePropagation();renderQuickView(offer);} return; }
     const button = event.target.closest('button');
     if (!button) return;
+    if(button.hasAttribute('data-guide')){event.preventDefault();event.stopImmediatePropagation();openModal('دليل الزبون','<p>تصفح العروض والمتاجر القريبة منك، واستخدم البحث والتصنيفات للوصول إلى العرض المناسب.</p><p class="table-muted">يمكنك العودة إلى هذا الدليل في أي وقت.</p>',()=>true);return;}
     if (button.dataset.imageSource) {
       event.preventDefault(); event.stopImmediatePropagation();
       const inputName=button.dataset.imageSource.startsWith('banner-')?'bannerImage':'image';
