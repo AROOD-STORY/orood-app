@@ -137,3 +137,36 @@ html[data-theme="dark"] .discount-inline{color:#34d399}
 @media(max-width:580px){.account-shortcuts{grid-template-columns:1fr}.account-page{padding:12px 0}}
 .merchant-offer-tools{display:grid;gap:10px;margin:12px 0}.merchant-offer-tools input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text)}.merchant-filters{display:flex;gap:7px;overflow:auto}.merchant-filters button{flex:0 0 auto;padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--text)}.merchant-filters button.active{background:#059669;border-color:#059669;color:#fff}.merchant-offer-table .product-thumb img{width:100%;height:100%;object-fit:contain}.merchant-offer-table tbody tr[hidden]{display:none}
 @media(max-width:700px){.merchant-offer-table,.merchant-offer-table thead{display:block}.merchant-offer-table thead{display:none}.merchant-offer-table tbody{display:grid;gap:10px}.merchant-offer-table tbody tr{display:grid;grid-template-columns:1fr auto;gap:7px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.merchant-offer-table tbody td{border:0;padding:0}.merchant-offer-table tbody td:nth-child(1){grid-column:1/-1}.merchant-offer-table tbody td:nth-child(5){grid-column:1/-1}.merchant-offer-table tbody td:nth-child(6){grid-column:1/-1}.merchant-offer-table .table-actions{display:flex;flex-wrap:wrap;gap:6px}}
+
+/* Entry screen visual match: keep the reference treatment isolated to onboarding. */
+.app-shell.onboarding .main-content{background:#06100d}
+.app-shell.onboarding .view-content{background:transparent}
+.splash-screen{isolation:isolate}
+.splash-screen:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 36%,#1bd99522 0%,transparent 38%),linear-gradient(180deg,transparent 52%,#06100dcc 100%);z-index:-1;pointer-events:none}
+.splash-logo{width:min(220px,62vw);height:auto;object-fit:contain;filter:drop-shadow(0 0 26px #28d99566)}
+.welcome-screen{background:linear-gradient(180deg,#050a09 0%,#071712 52%,#0b2b21 100%)}
+.welcome-screen:before{opacity:.78;background:linear-gradient(180deg,transparent 0%,#06100d70 52%,#06100dd9 100%),url('./coast-night.png') center bottom/cover no-repeat}
+.welcome-content{gap:12px}
+.welcome-logo{background:transparent!important;padding:0;object-fit:contain!important;border:0!important}
+.welcome-content h1{font-weight:800;text-shadow:0 3px 22px #0008}
+.welcome-content>p{font-weight:600}
+.role-cards{gap:12px}
+.role-card{box-shadow:0 12px 28px #0004}
+.customer-role{box-shadow:0 10px 25px #10b98135}
+.merchant-modal{background:linear-gradient(155deg,#12251c 0%,#0c1712 100%);border-color:#3b825f;box-shadow:0 24px 80px #000b}
+.merchant-modal .welcome-kicker{background:#10b9811f;border-color:#45d89b66;color:#8ff0c0}
+.merchant-modal .primary-button{background:linear-gradient(135deg,#1bd995,#079c69);box-shadow:0 10px 22px #10b98138}
+.merchant-modal .outline-button{background:#13271d;border-color:#4a8061;color:#b9e8ce}
+.merchant-3d{filter:drop-shadow(0 16px 16px #0008)}
+@media(max-width:580px){
+  .welcome-screen{padding:24px 16px 28px}
+  .welcome-logo{width:min(176px,56vw)!important}
+  .welcome-content h1{font-size:clamp(29px,8.2vw,36px)}
+  .welcome-content>p{font-size:14px}
+  .welcome-description{font-size:12px!important;line-height:1.7}
+  .welcome-visual{width:212px;height:132px;transform:none;margin:0}
+  .role-card{min-height:64px!important;padding:11px 12px!important}
+  .merchant-modal{width:calc(100% - 4px);padding:25px 17px 22px}
+  .merchant-modal h1{font-size:25px}
+  .merchant-modal p{font-size:13px}
+}
