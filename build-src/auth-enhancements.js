@@ -338,7 +338,14 @@ export async function installEnhancements(ui) {
   }
   function openMapPicker(){
     window.__pendingMapPoint=currentPosition?{lat:currentPosition.lat,lng:currentPosition.lng}:null;
-    openModal('تعديل الموقع','<div class="map-picker"><div class="map-canvas" data-map-canvas><span>المكلا · اختر موقعك عبر GPS</span></div><button type="button" class="outline-button wide-button" id="mapGps">⌖ تحديد موقعي الحالي</button><div class="field"><label>وصف العنوان</label><input id="mapAddress" placeholder="الحي أو الشارع" value="'+escapeHtml(localStorage.getItem('oroud-location')||'')+'"/></div><p class="field-hint" data-map-status>لن يُحفظ الموقع حتى تضغط حفظ.</p></div>',()=>{const status=document.querySelector('[data-map-status]');if(!window.__pendingMapPoint){if(status)status.textContent='حدد الموقع عبر GPS للمتابعة.';return false;}const label=document.querySelector('#mapAddress')?.value.trim()||('موقع محفوظ · '+window.__pendingMapPoint.lat.toFixed(4)+', '+window.__pendingMapPoint.lng.toFixed(4));setCurrentLocation(window.__pendingMapPoint,label);window.__pendingMapPoint=null;state.view='customer-account';ui.render();showToast('تم حفظ الموقع.');return true});
+    openModal('تعديل الموقع','<div class="map-picker"><div class="map-canvas" id="sharedMapCanvas"><span>المكلا · اختر موقعك عبر الخريطة</span></div><button type="button" class="outline-button wide-button" id="mapGps">⌖ تحديد موقعي الحالي</button><div class="field"><label>وصف العنوان</label><input id="mapAddress" placeholder="الحي أو الشارع" value="'+escapeHtml(localStorage.getItem('oroud-location')||'')+'"/></div><p class="field-hint" data-map-status>حرّك الدبوس أو اضغط على الخريطة، ثم اضغط حفظ.</p></div>',()=>{const status=document.querySelector('[data-map-status]');if(!window.__pendingMapPoint){if(status)status.textContent='حدد الموقع عبر الخريطة أو GPS للمتابعة.';return false;}const label=document.querySelector('#mapAddress')?.value.trim()||('موقع محفوظ · '+window.__pendingMapPoint.lat.toFixed(4)+', '+window.__pendingMapPoint.lng.toFixed(4));setCurrentLocation(window.__pendingMapPoint,label);window.__pendingMapPoint=null;state.view='customer-account';ui.render();showToast('تم حفظ الموقع.');return true});
+    setTimeout(()=>initSharedMap(document.querySelector('#sharedMapCanvas'),window.__pendingMapPoint||{lat:14.5400,lng:49.1300}),40);
+  }
+  function initSharedMap(container,point){
+    if(!container)return; const lat=Number(point.lat)||14.5400,lng=Number(point.lng)||49.1300;
+    if(!window.L){container.innerHTML='<span>تعذر تحميل الخريطة. استخدم GPS أو وصف العنوان يدوياً.</span>';return;}
+    const map=window.L.map(container).setView([lat,lng],13);window.__sharedMap=map;window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);let marker=window.L.marker([lat,lng],{draggable:true}).addTo(map);window.__sharedMarker=marker;
+    const update=pos=>{const p={lat:Number(pos.lat),lng:Number(pos.lng)};window.__pendingMapPoint=p;marker.setLatLng([p.lat,p.lng]);};map.on('click',event=>update(event.latlng));marker.on('dragend',()=>update(marker.getLatLng()));setTimeout(()=>map.invalidateSize(),80);
   }
 
   function renderMerchantSignup() {
@@ -452,6 +459,8 @@ export async function installEnhancements(ui) {
 
   function renderMerchant() {
     ui.renderMerchantBase();
+    const merchantPanel=app.querySelector('.data-table')?.closest('.panel');
+    if(merchantPanel){const heading=merchantPanel.querySelector('.panel-heading');heading?.insertAdjacentHTML('afterend','<div class="merchant-offer-tools"><input id="merchantOfferSearch" placeholder="ابحث في منتجاتك..."/><div class="merchant-filters"><button class="active" data-merchant-filter="all">الكل</button><button data-merchant-filter="active">النشطة</button><button data-merchant-filter="ended">المنتهية</button><button data-merchant-filter="soldout">النافدة</button><button data-merchant-filter="paused">المتوقفة</button></div></div>');const table=merchantPanel.querySelector('.data-table');if(table){table.classList.add('merchant-offer-table');table.querySelectorAll('tbody tr').forEach(row=>{const id=row.querySelector('[data-edit]')?.dataset.edit;row.dataset.offerId=id||'';row.dataset.search=row.textContent.toLocaleLowerCase('ar');});}}
     const store = getStore(auth.storeId || state.merchantStoreId);
     const stats=app.querySelectorAll('.stat-card .stat-value');
     if(store&&stats.length){const mine=offers.filter(item=>String(item.storeId)===String(store.id));const views=Number(localStorage.getItem(`oroud-store-views:${store.id}`)||0);const saved=mine.reduce((sum,item)=>sum+Number(offerFavorites.has(String(item.id))),0);stats[1].textContent=String(mine.filter(item=>item.active&&item.qty>0&&!expired(item)).length);stats[2].textContent=new Intl.NumberFormat('en-US').format(views);stats[3].textContent=new Intl.NumberFormat('en-US').format(saved);}
@@ -697,6 +706,7 @@ export async function installEnhancements(ui) {
   }
 
   function onInput(event) {
+    if(event.target.id==='merchantOfferSearch'){const q=event.target.value.toLocaleLowerCase('ar');document.querySelectorAll('.merchant-offer-table tbody tr').forEach(row=>row.hidden=q&&!row.dataset.search.includes(q));return;}
     if(event.target.id==='homeSearch'){renderHomeSearchResults(event.target.value);return;}
     if(event.target.id==='globalSearchInput') renderGlobalSearchResults(event.target.value);
     if(event.target.id==='customerDistrictSearch') fillDistrictSelect(document.querySelector('#customerDistrict'),document.querySelector('#customerRegion')?.value||locations[0].id,event.target.value);
@@ -825,6 +835,7 @@ export async function installEnhancements(ui) {
 
     if(button.hasAttribute('data-clear-visitor')){event.preventDefault();event.stopImmediatePropagation();for(const key of ['orood_customer_profile','oroud-customer-profile','oroud-location','oroud-location-coordinates','orood-offer-favorites','orood_store_favorites','wafra-favorites'])localStorage.removeItem(key);customerProfile=null;currentPosition=null;showToast('تم حذف بيانات الزائر المحلية.');state.view='welcome';ui.render();return;}
     if(button.hasAttribute('data-open-map')){event.preventDefault();event.stopImmediatePropagation();openMapPicker();return;}
+    if(button.dataset.merchantFilter){event.preventDefault();event.stopImmediatePropagation();document.querySelectorAll('[data-merchant-filter]').forEach(item=>item.classList.toggle('active',item===button));document.querySelectorAll('.merchant-offer-table tbody tr').forEach(row=>{const offer=offers.find(item=>String(item.id)===String(row.dataset.offerId));const key=button.dataset.merchantFilter;row.hidden=key==='all'?false:key==='active'?!offer?.active||offer?.qty<=0:key==='ended'?offer?.active!==false&&offer?.qty>0:key==='soldout'?offer?.qty>0:key==='paused'?offer?.active!==false:true;});return;}
     if (error) throw error;
     if (!data.session) throw new Error('للتسجيل دون OTP، عطّل Confirm email من Supabase Auth > Providers > Email ثم أعد المحاولة.');
     const { data: storeId, error: applicationError } = await submitStoreApplication(signupDraft);
@@ -1167,7 +1178,7 @@ export async function installEnhancements(ui) {
       catch { showToast('تعذر تحديد الموقع. تحقق من إذن GPS وإعدادات الموقع ثم أعد المحاولة.'); }
       return;
     }
-    if(button.id==='mapGps'){event.preventDefault();event.stopImmediatePropagation();try{const gps=await getDeviceCoordinates();window.__pendingMapPoint=gps;const status=document.querySelector('[data-map-status]');if(status)status.textContent='تم تحديد GPS. اضغط حفظ لتثبيت الموقع.';}catch(error){showToast(gpsErrorMessage(error));}return;}
+    if(button.id==='mapGps'){event.preventDefault();event.stopImmediatePropagation();try{const gps=await getDeviceCoordinates();window.__pendingMapPoint=gps;const map=window.__sharedMap;if(map){map.setView([gps.lat,gps.lng],16);const marker=window.__sharedMarker;if(marker)marker.setLatLng([gps.lat,gps.lng]);}const status=document.querySelector('[data-map-status]');if(status)status.textContent='تم تحديد GPS. اضغط حفظ لتثبيت الموقع.';}catch(error){showToast(gpsErrorMessage(error));}return;}
     if (button.id === 'profileSettings') {
       event.preventDefault(); event.stopImmediatePropagation();
       const store=getStore(auth.storeId || state.merchantStoreId);

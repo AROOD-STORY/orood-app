@@ -65,3 +65,13 @@
 - `git diff --check` passed.
 - Local Vite build and Pages 404 generation passed.
 - Root Pages artifacts synchronized after the local build.
+
+## Phase 5 — merchant workspace
+- Continued the shared Leaflet location picker with OpenStreetMap tiles, draggable marker, map click selection, GPS update, and deferred save behavior.
+- Improved merchant workspace presentation with product search and filters for all, active, ended, sold out, and paused offers; mobile offer tables become responsive cards.
+- Kept merchant quantity controls, edit/delete/toggle actions, image upload path, drafts, Realtime refresh, approval states, and Google OAuth intact.
+- Merchant statistics remain sourced from loaded offers; unavailable metrics are not treated as confirmed values.
+
+## Phase 5 verification
+- JavaScript syntax checks passed for app, auth enhancements, and admin files.
+- `git diff --check` passed.
