@@ -51,3 +51,17 @@
 - `node --check build-src/app.js` passed.
 - `node --check build-src/auth-enhancements.js` passed.
 - `git diff --check` passed.
+
+## Phase 4 — search, favorites, and assistant
+- Added a dedicated search modal with store/product tabs, Arabic text matching across names, descriptions, categories, and areas, category chips, recent query state, and sorting by nearest, price, discount, and newest.
+- Kept favorites split between stores and offers with local persistence and immediate heart updates.
+- Expanded the Arabic assistant with live offer/store matching, nearest, cheapest, largest discount, open store, today offers, product lookup, and clickable result cards.
+- Added four-item bottom navigation routes for home, offers, favorites, and account.
+- Preserved notifications, realtime refresh, Google OAuth, merchant/admin routes, and local visitor browsing.
+
+## Phase 4 verification
+- `node --check build-src/app.js` passed.
+- `node --check build-src/auth-enhancements.js` passed.
+- `git diff --check` passed.
+- Local Vite build and Pages 404 generation passed.
+- Root Pages artifacts synchronized after the local build.
