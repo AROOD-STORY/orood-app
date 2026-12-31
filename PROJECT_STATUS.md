@@ -28,3 +28,16 @@
 - Fixed trg_notify_new_offer schema mismatch and unified notification audience filtering.
 ## Storage repair v5
 - Root cause: storage.objects policies evaluated storage.foldername(s.name) instead of storage.objects.name, so merchant uploads failed RLS. Corrected policies to evaluate the object path and constrain stores/{storeId}/{offers|cover|banners}.
+
+## Phase 2 — customer home, stores, and product cards
+- Reworked the customer home into a dark mobile-first layout with search, today strip, horizontal categories, rotating banners, filter tabs, compact approved-store rows, and a four-item bottom navigation.
+- Added store detail presentation with cover, logo, verified metadata, directions, internal search, category tabs, and a two-column offer grid.
+- Product imagery uses contain sizing with a clean background; offer cards show discount, old/new prices, remaining quantity, countdown, favorite, and share actions.
+- Store offer counts are synchronized after live data loading; missing distance and rating data now display explicit unavailable states.
+- Built with local Vite after pnpm network access was unavailable; root Pages artifacts were synchronized.
+
+## Phase 2 verification
+- `node --check build-src/app.js` passed.
+- `node --check build-src/auth-enhancements.js` passed.
+- Local Vite build and Pages 404 generation passed.
+- `git diff --check` pending after final artifact sync.

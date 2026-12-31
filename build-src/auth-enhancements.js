@@ -78,7 +78,7 @@ export async function installEnhancements(ui) {
     latitude: row.latitude, longitude: row.longitude, phone: row.phone_or_whatsapp || row.phone || '',
     openTime: String(row.open_time || '08:00').slice(0,5), closeTime: String(row.close_time || '23:00').slice(0,5),
     approvalStatus: row.approval_status || 'approved', isActive: row.is_active !== false, activatedAt: row.activated_at||row.approved_at||'', km: Number(row.km || 0), rating: Number(row.rating || 0),
-    isOpen: Boolean(row.is_open), color: '#123b32', logo: '🏪', offers: 0,
+    isOpen: Boolean(row.is_open), color: '#123b32', logo: '', logoUrl: row.logo_url || row.logo || row.store_logo || '', offers: 0,
     hours: hoursText(row.open_time || '08:00', row.close_time || '23:00')
   });
   const asOffer = row => !row || typeof row !== 'object' ? null : ({
@@ -171,6 +171,8 @@ export async function installEnhancements(ui) {
     const store = getStore(storeId);
     if (store) store.offers = offers.filter(o => String(o.storeId) === String(storeId) && o.active && o.qty > 0 && !expired(o)).length;
   };
+  const syncAllStoreOfferCounts = () => stores.forEach(store => syncStoreOfferCount(store.id));
+  const favoritesForStore = id => { try { return new Set(JSON.parse(localStorage.getItem('orood_store_favorites') || localStorage.getItem('wafra-favorites') || '[]')).has(String(id)); } catch { return false; } };
   const pendingMock = () => [];
   const errorText = error => error?.message || 'حدث خطأ. حاول مرة أخرى.';
   const setNotice = (form, message, bad = true) => {
@@ -214,6 +216,7 @@ export async function installEnhancements(ui) {
       if (bannersError) throw bannersError;
       replaceStores((storeRows || []).map(asStore));
       replaceOffers((offerRows || []).map(asOffer));
+      syncAllStoreOfferCounts();
       if (bannerRows) ui.setBanners(bannerRows.map(asBanner));
       remoteReady = true;
       if (state.view === 'customer') ui.render();
@@ -360,8 +363,8 @@ export async function installEnhancements(ui) {
     if (!nav) { nav = document.createElement('nav'); nav.className = 'mobile-nav'; document.body.append(nav); }
     nav.hidden = state.view !== 'customer';
     if (nav.hidden) return;
-    const current=state.sort==='المفضلة'?'favorites':state.customerAccountOpen?'account':'home';
-    const links = [['⌂','الرئيسية','home'],['♡','المفضلة','favorites'],['♙','حسابي','account']];
+    const current=state.customerAccountOpen?'account':state.sort==='المفضلة'?'favorites':state.showAllOffers?'offers':'home';
+    const links = [['⌂','الرئيسية','home'],['▣','العروض','offers'],['♡','المفضلة','favorites'],['♙','حسابي','account']];
     nav.innerHTML = links.map(([icon,label,action]) => `<button class="${current===action?'active':''}" aria-current="${current===action?'page':'false'}" data-customer-nav="${action}"><b>${icon}</b>${label}</button>`).join('');
   }
 
@@ -371,13 +374,15 @@ export async function installEnhancements(ui) {
   function storeCard(store) {
     if (!store) return '';
     if (!approved(store)) return '';
-    const km=distanceKm(currentPosition,{lat:store.latitude,lng:store.longitude}); if(km!==null)store.km=km;
+    const km=distanceKm(currentPosition,{lat:store.latitude,lng:store.longitude}); store.km=km;
     const visibleStore = { ...ensureStoreHours({...store}), isOpen:isOpenNow(store) };
     const base = ui.storeCardBase(visibleStore);
     if (!base) return '';
     const cover = `<div class="store-cover">${store.coverImage?`<img src="${escapeHtml(store.coverImage)}" alt="غلاف ${escapeHtml(store.name||'المتجر')}" loading="lazy"/>`:'<span aria-hidden="true">✦</span>'}</div>`;
     const distance=km===null?'المسافة غير متاحة':distanceLabel(km);
-    return base.replace('<div class="store-top">',`${cover}<div class="store-top">`).replace(/⌖\s*[^<]+كيلو/,`⌖ ${escapeHtml(distance)}`).replace('</div><div class="store-meta">', `</div><span class="verified-badge">✓ متجر موثق</span><div class="store-meta">`).replace('</div><div class="store-bottom">', `</div><div class="store-hours">◷ ${escapeHtml(visibleStore.hours)}</div><div class="store-bottom">`);
+    const rating=Number(store.rating)>0?`★ ${escapeHtml(store.rating)}`:'لا توجد تقييمات بعد';
+    const logo=store.logoUrl?`<img src="${escapeHtml(store.logoUrl)}" alt="شعار ${escapeHtml(store.name)}" loading="lazy"/>`:'<span aria-hidden="true">✦</span>';
+    return `<article class="store-row" data-store-row="${escapeHtml(String(store.id))}"><button type="button" class="store-row-main" data-store="${escapeHtml(String(store.id))}"><span class="store-row-logo">${logo}</span><span class="store-row-copy"><strong>${escapeHtml(store.name)}</strong><small>${escapeHtml(store.category||'')} · ${escapeHtml(store.area||'')}</small><span class="store-row-meta"><span>${escapeHtml(distance)}</span><span>${rating}</span><span class="status ${isOpenNow(store)?'':'closed'}">${isOpenNow(store)?'مفتوح':'مغلق'}</span></span><small class="store-row-offers">${Number(store.offers)||0} عروض نشطة</small></span></button><button type="button" class="heart ${favoritesForStore(store.id)?'on':''}" data-store-favorite="${escapeHtml(String(store.id))}" aria-label="إضافة المتجر للمفضلة">${favoritesForStore(store.id)?'♥':'♡'}</button></article>`;
   }
 
   function distanceLabel(km){if(!Number.isFinite(km))return 'المسافة غير متاحة';if(km<1)return `يبعد عنك ${new Intl.NumberFormat('en-US').format(Math.max(1,Math.round(km*1000)))} متر`;return `يبعد عنك ${new Intl.NumberFormat('en-US',{maximumFractionDigits:1}).format(km)} كم`;}
@@ -410,7 +415,6 @@ export async function installEnhancements(ui) {
     app.querySelectorAll('.content-toolbar').forEach(toolbar=>toolbar.remove());
     const categoryBlock=app.querySelector('.categories');
     if(categoryBlock&&!app.querySelector('.filter-row'))categoryBlock.insertAdjacentHTML('afterend',`<div class="filter-row"><button type="button" class="filter-chip ${state.category==='الكل'&&!state.nearestOnly?'active':''}" data-filter="all">الكل</button><button type="button" class="filter-chip ${state.nearestOnly?'active':''}" data-filter="nearest">الأقرب إليّ</button>${categories.slice(1).map(c=>`<button type="button" class="filter-chip ${state.category===c?'active':''}" data-filter="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>`);
-    categoryBlock?.remove();
     if(state.search){const query=state.search.toLocaleLowerCase('ar');app.querySelectorAll('[data-quick-view]').forEach(card=>{const item=offers.find(offer=>String(offer.id)===String(card.dataset.quickView)),store=item&&getStore(item.storeId);card.hidden=!item||![item.title,item.description,store?.name,store?.area].some(value=>String(value||'').toLocaleLowerCase('ar').includes(query));});}
     if(state.sort==='المفضلة'){
       const toolbar=app.querySelector('.content-toolbar');
@@ -700,11 +704,13 @@ export async function installEnhancements(ui) {
     const mapQuery = store.latitude && store.longitude ? `${store.latitude},${store.longitude}` : store.area;
     const phone = String(store.phone||'').replace(/\D/g,'').replace(/^0/,'');
     const waPhone = phone ? (phone.length===9 ? `967${phone}` : phone) : '';
-    const actions = `<div class="store-contact-actions"><a class="outline-button" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}">⌖ الاتجاهات عبر الخريطة</a>${waPhone?`<a class="primary-button" target="_blank" rel="noopener" href="https://wa.me/${waPhone}?text=${encodeURIComponent(`مرحباً ${store.name}، لدي استفسار عن عروضكم.`)}">◉ تواصل واتساب</a>`:'<button class="outline-button" disabled>رقم واتساب غير متوفر</button>'}</div>`;
+    const actions = `<div class="store-contact-actions"><a class="outline-button" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}">⌖ الاتجاهات عبر الخريطة</a>${waPhone?`<a class="primary-button" target="_blank" rel="noopener" href="https://wa.me/${waPhone}?text=${encodeURIComponent(`مرحباً ${store.name}، لدي استفسار عن عروضكم.`)}">◉ تواصل واتساب</a>`:''}</div>`;
     storeDetailContext=store; storeDetailFilter='all';
     const tabs=['الكل','الأكثر شعبية',store.category,'المفضلة'];
     const cover=store.coverImage?`<img src="${escapeHtml(store.coverImage)}" alt="غلاف ${escapeHtml(store.name)}"/>`:'<span aria-hidden="true">✦ عروض قريبة منك</span>';
-    openModal(store.name, `<div class="store-detail-cover">${cover}</div><p class="table-muted">⌖ ${escapeHtml(store.area)} · ${Number(store.km||0).toFixed(2)} كيلو</p><p class="store-hours-detail">◷ ${escapeHtml(store.hours)}</p><p><span class="status ${isOpenNow(store)?'':'closed'}">● ${isOpenNow(store)?'مفتوح الآن':'مغلق الآن'}</span></p><p>★ ${store.rating||'—'} · <span class="category-badge">الأسعار مطابقة للمتجر</span></p><button type="button" class="outline-button" data-share-store="${escapeHtml(String(store.id))}">↗ مشاركة المتجر</button>${actions}<div class="tabs store-offer-tabs">${tabs.map((tab,index)=>`<button type="button" class="tab ${index===0?'active':''}" data-store-offers-filter="${index}">${escapeHtml(tab)}</button>`).join('')}</div><h3>العروض المتاحة</h3><div class="offer-grid store-product-list">${storeOffers.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض نشطة حالياً.</p>'}</div>`, () => true);
+    const distance=Number.isFinite(Number(store.km))&&Number(store.km)>0?distanceLabel(Number(store.km)):'المسافة غير متاحة';
+    const rating=Number(store.rating)>0?`★ ${escapeHtml(store.rating)}`:'لا توجد تقييمات بعد';
+    openModal(store.name, `<div class="store-detail-cover">${cover}</div><div class="store-detail-heading"><div class="store-detail-logo">${store.logo||'✦'}</div><div><h2>${escapeHtml(store.name)}</h2><p>${rating} · ${escapeHtml(distance)}</p></div></div><p class="table-muted">⌖ ${escapeHtml(store.area)}</p><p class="store-hours-detail">◷ ${escapeHtml(store.hours)}</p><p><span class="status ${isOpenNow(store)?'':'closed'}">● ${isOpenNow(store)?'مفتوح الآن':'مغلق الآن'}</span></p><button type="button" class="outline-button" data-share-store="${escapeHtml(String(store.id))}">↗ مشاركة المتجر</button>${actions}<div class="store-search-wrap"><input id="storeSearch" placeholder="ابحث داخل المتجر"/></div><div class="tabs store-offer-tabs">${tabs.map((tab,index)=>`<button type="button" class="tab ${index===0?'active':''}" data-store-offers-filter="${index}">${escapeHtml(tab)}</button>`).join('')}</div><h3>العروض المتاحة</h3><div class="offer-grid store-product-list">${storeOffers.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض نشطة حالياً.</p>'}</div>`, () => true);
   }
 
   function renderQuickView(offer) {
@@ -1066,7 +1072,11 @@ export async function installEnhancements(ui) {
 
     if(button.dataset.storeNotice){event.preventDefault();event.stopImmediatePropagation();const store=getStore(button.dataset.storeNotice);openModal(`إشعار إلى ${escapeHtml(store?.name||'المتجر')}`,`<form id="storeNoticeForm"><input type="hidden" name="storeId" value="${escapeHtml(String(button.dataset.storeNotice))}"/><div class="field"><label>العنوان</label><input name="title" required value="تنبيه اشتراك"/></div><div class="field"><label>نص الإشعار</label><textarea name="message" required placeholder="يرجى تسديد رسوم الاشتراك الشهري"></textarea></div><button type="submit" class="primary-button wide-button">إرسال للمتجر</button></form>`,()=>true);document.querySelector('#modalRoot .modal')?.classList.add('store-notice-modal');document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');return;}
     if(button.dataset.homeShortcut){event.preventDefault();event.stopImmediatePropagation();const shortcut=button.dataset.homeShortcut;if(shortcut==='nearest')state.sort='الأقرب';if(shortcut==='verified'){state.sort='الكل';showToast('تعرض الصفحة المتاجر المعتمدة فقط.');}if(shortcut==='discounts'){state.showAllOffers=true;}if(shortcut==='today'){state.showAllOffers=true;}ui.render();return;}
-    if(button.dataset.filter){event.preventDefault();event.stopImmediatePropagation();state.nearestOnly=button.dataset.filter==='nearest';state.category=button.dataset.filter==='all'||button.dataset.filter==='nearest'?'الكل':button.dataset.filter;state.sort=state.nearestOnly?'الأقرب':'الكل';ui.render();return;}
+    if(button.dataset.filter && ['all','nearest',...categories.slice(1)].includes(button.dataset.filter)){event.preventDefault();event.stopImmediatePropagation();state.nearestOnly=button.dataset.filter==='nearest';state.category=button.dataset.filter==='all'||button.dataset.filter==='nearest'?'الكل':button.dataset.filter;state.sort=state.nearestOnly?'الأقرب':'الكل';ui.render();return;}
+    if(button.dataset.filter==='offers'){event.preventDefault();event.stopImmediatePropagation();state.showAllOffers=true;state.sort='الكل';ui.render();return;}
+    if(button.dataset.filter==='new'){event.preventDefault();event.stopImmediatePropagation();state.sort='الجديدة';ui.render();return;}
+    if(button.dataset.filter==='rated'){event.preventDefault();event.stopImmediatePropagation();state.sort='الأعلى تقييماً';ui.render();return;}
+    if(button.dataset.storeFavorite){event.preventDefault();event.stopImmediatePropagation();const id=String(button.dataset.storeFavorite);let saved=[];try{saved=JSON.parse(localStorage.getItem('orood_store_favorites')||'[]')}catch{};saved=saved.map(String);saved=saved.includes(id)?saved.filter(item=>item!==id):[...saved,id];localStorage.setItem('orood_store_favorites',JSON.stringify(saved));ui.render();showToast(saved.includes(id)?'أُضيف المتجر إلى المفضلة':'أُزيل المتجر من المفضلة');return;}
     if(button.dataset.homeStore){event.preventDefault();event.stopImmediatePropagation();const target=document.querySelector('#homeSearchResults');if(target)target.hidden=true;const input=document.querySelector('#homeSearch');if(input)input.value='';const store=getStore(button.dataset.homeStore);if(store)renderStoreDetails(store);return;}
     if(button.dataset.favoriteOffer){event.preventDefault();event.stopImmediatePropagation();const id=String(button.dataset.favoriteOffer);offerFavorites.has(id)?offerFavorites.delete(id):offerFavorites.add(id);localStorage.setItem('oroud-offer-favorites',JSON.stringify([...offerFavorites]));ui.render();showToast(offerFavorites.has(id)?'أُضيف العرض إلى المفضلة.':'أُزيل العرض من المفضلة.');return;}
     if(button.dataset.passwordToggle){event.preventDefault();event.stopImmediatePropagation();const input=button.parentElement.querySelector('input');if(input){input.type=input.type==='password'?'text':'password';button.setAttribute('aria-label',input.type==='password'?'إظهار كلمة المرور':'إخفاء كلمة المرور');}return;}
