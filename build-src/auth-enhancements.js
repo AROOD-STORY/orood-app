@@ -287,6 +287,7 @@ export async function installEnhancements(ui) {
     document.querySelector('.app-shell').classList.toggle('onboarding', onboarding);
     const previewTools=document.querySelector('.preview-tools');if(previewTools)previewTools.hidden=onboarding;
     if (state.view === 'splash') renderSplash();
+    else if (state.view === 'customer-account') renderCustomerAccount();
     else if (state.view === 'welcome') ui.renderWelcome();
     else if (state.view === 'customer-profile') renderCustomerProfile();
     else if (state.view === 'merchant-entry') ui.renderMerchantEntry();
@@ -328,6 +329,16 @@ export async function installEnhancements(ui) {
 
   function renderCustomerProfile() {
     app.innerHTML=`<section class="access-screen customer-profile-screen"><div class="access-card"><div class="welcome-brand"><img class="welcome-logo" src="${logoUrl}" alt="عروض"/></div><span class="welcome-kicker">خطوة واحدة للبدء</span><h1>أهلاً بك في عروض</h1><p>أدخل اسمك وعمرك وابدأ فوراً. يمكنك تحديد GPS الآن أو لاحقاً لعرض المسافات الحقيقية.</p><form id="customerProfileForm"><div class="field"><label for="customerName">الاسم الكامل *</label><input id="customerName" name="name" maxlength="60" autocomplete="name" value="${escapeHtml(customerProfile?.name||'')}" placeholder="الاسم (اختياري)"/></div><div class="field"><label for="customerAge">العمر *</label><input id="customerAge" name="age" type="number" min="10" max="100" inputmode="numeric" value="${escapeHtml(customerProfile?.age||'')}" placeholder="العمر (اختياري)"/></div><button type="button" class="outline-button wide-button" id="onboardingGps">⌖ السماح بالموقع الدقيق وتحديد موقعي</button><small class="field-hint" data-location-status>${currentPosition?`تم تحديد الموقع: ${escapeHtml(localStorage.getItem('oroud-location')||'موقعك الحالي')}`:'يمكنك البدء الآن؛ حدد GPS لاحقاً لحساب المسافة الحقيقية.'}</small><button type="button" class="outline-button wide-button" id="enableNotifications">تفعيل إشعارات التطبيق</button><small class="field-hint">نستخدم أذونات الصور/الكاميرا عند اختيار صورة العرض فقط؛ لا نطلب الوصول العام للتخزين.</small><input type="hidden" name="latitude" value="${currentPosition?.lat??''}"/><input type="hidden" name="longitude" value="${currentPosition?.lng??''}"/><p data-auth-notice hidden></p><button class="primary-button wide-button" type="submit">ابدأ التصفح</button></form></div></section>`;
+  }
+
+  function renderCustomerAccount() {
+    const profile=customerProfile||{};
+    const locationLabel=localStorage.getItem('oroud-location')||'لم يتم حفظ موقع بعد';
+    app.innerHTML='<section class="account-page"><div class="account-page-head"><button class="back-link" data-customer-nav="home">← الرئيسية</button><h1>حسابي</h1></div><section class="account-profile-card"><div class="profile-avatar" data-avatar-preview>'+escapeHtml(profile.avatar||'ع')+'</div><div class="avatar-options">'+['ع','م','س','ن','ر','☆'].map(item=>'<button type="button" data-avatar="'+item+'">'+item+'</button>').join('')+'</div><form id="customerAccountForm"><div class="form-grid"><div class="field"><label>الاسم</label><input name="name" maxlength="60" value="'+escapeHtml(profile.name||'')+'" placeholder="اسمك"/></div><div class="field"><label>رقم الهاتف (اختياري)</label><input name="phone" inputmode="tel" value="'+escapeHtml(profile.phone||'')+'" placeholder="رقم التواصل"/></div><div class="field"><label>العمر (اختياري)</label><input name="age" type="number" min="10" max="100" value="'+escapeHtml(profile.age||'')+'" placeholder="العمر"/></div><div class="field full"><label>وصف العنوان</label><input name="address" value="'+escapeHtml(profile.address||locationLabel)+'" placeholder="الحي أو معلم قريب"/></div></div><div class="account-location-card"><div><strong>الموقع المحفوظ</strong><small>'+escapeHtml(locationLabel)+'</small></div><button type="button" class="outline-button" data-open-map>تعديل الموقع</button></div><div class="account-map-preview"><span>المكلا · معاينة الموقع</span></div><button class="primary-button wide-button" type="submit">حفظ التغييرات</button></form></section><div class="account-shortcuts"><button class="shortcut-card" data-customer-nav="favorites"><b>♡</b><span>المفضلة<small>المتاجر والمنتجات المحفوظة</small></span></button><button class="shortcut-card" data-open-notifications><b>♧</b><span>الإشعارات<small>آخر التنبيهات</small></span></button><button class="shortcut-card" data-open-chat><b>?</b><span>الدعم والمساعد<small>ابحث واسأل بالعربية</small></span></button><button class="shortcut-card" data-view="merchant-entry"><b>▤</b><span>دخول التاجر<small>إدارة المتجر والعروض</small></span></button><button class="shortcut-card danger" data-clear-visitor><b>⌫</b><span>حذف البيانات المحلية<small>إزالة بيانات الزائر من هذا الجهاز</small></span></button></div></section>';
+  }
+  function openMapPicker(){
+    window.__pendingMapPoint=currentPosition?{lat:currentPosition.lat,lng:currentPosition.lng}:null;
+    openModal('تعديل الموقع','<div class="map-picker"><div class="map-canvas" data-map-canvas><span>المكلا · اختر موقعك عبر GPS</span></div><button type="button" class="outline-button wide-button" id="mapGps">⌖ تحديد موقعي الحالي</button><div class="field"><label>وصف العنوان</label><input id="mapAddress" placeholder="الحي أو الشارع" value="'+escapeHtml(localStorage.getItem('oroud-location')||'')+'"/></div><p class="field-hint" data-map-status>لن يُحفظ الموقع حتى تضغط حفظ.</p></div>',()=>{const status=document.querySelector('[data-map-status]');if(!window.__pendingMapPoint){if(status)status.textContent='حدد الموقع عبر GPS للمتابعة.';return false;}const label=document.querySelector('#mapAddress')?.value.trim()||('موقع محفوظ · '+window.__pendingMapPoint.lat.toFixed(4)+', '+window.__pendingMapPoint.lng.toFixed(4));setCurrentLocation(window.__pendingMapPoint,label);window.__pendingMapPoint=null;state.view='customer-account';ui.render();showToast('تم حفظ الموقع.');return true});
   }
 
   function renderMerchantSignup() {
@@ -666,8 +677,12 @@ export async function installEnhancements(ui) {
       const found=stores.filter(store=>approved(store)&&`${store.name} ${store.area} ${store.category}`.toLocaleLowerCase('ar').includes(value));
       target.innerHTML=found.map(store=>`<button type="button" class="global-search-result" data-store="${escapeHtml(String(store.id))}"><strong>${escapeHtml(store.name)}</strong><small>${escapeHtml(store.category)} · ${escapeHtml(store.area)}</small></button>`).join('')||'<p class="table-muted">لا توجد متاجر مطابقة.</p>';
     }else{
-      const found=offers.filter(offer=>offer.active&&offer.qty>0&&!expired(offer)&&approved(getStore(offer.storeId))&&`${offer.title} ${offer.description} ${getStore(offer.storeId)?.name||''}`.toLocaleLowerCase('ar').includes(value));
-      target.innerHTML=found.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض مطابقة.</p>';
+      let found=offers.filter(offer=>offer.active&&offer.qty>0&&!expired(offer)&&approved(getStore(offer.storeId))&&`${offer.title} ${offer.description} ${offer.category} ${getStore(offer.storeId)?.name||''} ${getStore(offer.storeId)?.area||''}`.toLocaleLowerCase('ar').includes(value));
+      const discountOf=offer=>Math.round((1-Number(offer.price)/Number(offer.old))*100)||0;
+      if(state.searchSort==='price')found.sort((a,b)=>Number(a.price)-Number(b.price));
+      if(state.searchSort==='discount')found.sort((a,b)=>discountOf(b)-discountOf(a));
+      if(state.searchSort==='nearest')found.sort((a,b)=>(getStore(a.storeId)?.km??Infinity)-(getStore(b.storeId)?.km??Infinity));
+      target.innerHTML=found.map(offerCard).join('')||'<p class="table-muted">لا توجد نتائج مطابقة حالياً.</p>';
     }
   }
   function renderHomeSearchResults(query){
@@ -807,6 +822,9 @@ export async function installEnhancements(ui) {
       showToast('تم تسجيل الدخول وإنشاء طلب متجرك بحالة قيد المراجعة.');
       return;
     }
+
+    if(button.hasAttribute('data-clear-visitor')){event.preventDefault();event.stopImmediatePropagation();for(const key of ['orood_customer_profile','oroud-customer-profile','oroud-location','oroud-location-coordinates','orood-offer-favorites','orood_store_favorites','wafra-favorites'])localStorage.removeItem(key);customerProfile=null;currentPosition=null;showToast('تم حذف بيانات الزائر المحلية.');state.view='welcome';ui.render();return;}
+    if(button.hasAttribute('data-open-map')){event.preventDefault();event.stopImmediatePropagation();openMapPicker();return;}
     if (error) throw error;
     if (!data.session) throw new Error('للتسجيل دون OTP، عطّل Confirm email من Supabase Auth > Providers > Email ثم أعد المحاولة.');
     const { data: storeId, error: applicationError } = await submitStoreApplication(signupDraft);
@@ -993,6 +1011,11 @@ export async function installEnhancements(ui) {
       state.search=form.elements.namedItem('homeSearch').value.trim();renderHomeSearchResults(state.search);app.querySelector('#homeSearchResults')?.scrollIntoView({behavior:'smooth',block:'nearest'});
       return;
     }
+    if(form.id==='customerAccountForm'){
+      event.preventDefault();event.stopImmediatePropagation();
+      const data={...(customerProfile||{}),name:form.elements.name.value.trim(),phone:form.elements.phone.value.trim(),age:form.elements.age.value.trim(),address:form.elements.address.value.trim()};
+      localStorage.setItem('orood_customer_profile',JSON.stringify(data));customerProfile=data;showToast('تم حفظ بيانات الحساب على هذا الجهاز.');ui.render();return;
+    }
     if(form.id==='customerProfileForm'){
       event.preventDefault();event.stopImmediatePropagation();
       const name=form.elements.namedItem('name').value.trim(),ageRaw=form.elements.namedItem('age').value.trim(),age=ageRaw?Number(ageRaw):null;
@@ -1047,6 +1070,7 @@ export async function installEnhancements(ui) {
     if (quickCard && !event.target.closest('button,a')) { const offer=offers.find(item=>String(item.id)===String(quickCard.dataset.quickView)); if(offer){event.preventDefault();event.stopImmediatePropagation();renderQuickView(offer);} return; }
     const button = event.target.closest('button');
     if (!button) return;
+    if(button.dataset.avatar!==undefined){event.preventDefault();event.stopImmediatePropagation();const preview=document.querySelector('[data-avatar-preview]');if(preview)preview.textContent=button.dataset.avatar;customerProfile={...(customerProfile||{}),avatar:button.dataset.avatar};localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile));return;}
     if(button.hasAttribute('data-guide')){event.preventDefault();event.stopImmediatePropagation();openModal('دليل الزبون','<p>تصفح العروض والمتاجر القريبة منك، واستخدم البحث والتصنيفات للوصول إلى العرض المناسب.</p><p class="table-muted">يمكنك العودة إلى هذا الدليل في أي وقت.</p>',()=>true);return;}
     if (button.dataset.imageSource) {
       event.preventDefault(); event.stopImmediatePropagation();
@@ -1143,6 +1167,7 @@ export async function installEnhancements(ui) {
       catch { showToast('تعذر تحديد الموقع. تحقق من إذن GPS وإعدادات الموقع ثم أعد المحاولة.'); }
       return;
     }
+    if(button.id==='mapGps'){event.preventDefault();event.stopImmediatePropagation();try{const gps=await getDeviceCoordinates();window.__pendingMapPoint=gps;const status=document.querySelector('[data-map-status]');if(status)status.textContent='تم تحديد GPS. اضغط حفظ لتثبيت الموقع.';}catch(error){showToast(gpsErrorMessage(error));}return;}
     if (button.id === 'profileSettings') {
       event.preventDefault(); event.stopImmediatePropagation();
       const store=getStore(auth.storeId || state.merchantStoreId);
@@ -1160,7 +1185,7 @@ export async function installEnhancements(ui) {
       event.preventDefault(); event.stopImmediatePropagation();
       const action=button.dataset.customerNav;
       document.querySelectorAll('.main-nav .nav-item').forEach(item=>item.classList.toggle('active',item.dataset.customerNav===action));
-      if (action==='account') {state.customerAccountOpen=true;renderMobileNav();renderAccountMenu();return;}
+      if (action==='account') {state.customerAccountOpen=true;state.view='customer-account';ui.render();return;}
       state.customerAccountOpen=false;
       if (action==='home') {state.sort='الكل';state.showAllOffers=false;secureSetView('customer');}
       else {
@@ -1187,10 +1212,12 @@ export async function installEnhancements(ui) {
     }
     if (button.id === 'quickSearch') {
       event.preventDefault(); event.stopImmediatePropagation();
-      openModal('البحث عن المتاجر والعروض',`<div class="search-mode"><button type="button" class="tab ${searchMode==='stores'?'active':''}" data-search-mode="stores">المتاجر</button><button type="button" class="tab ${searchMode==='offers'?'active':''}" data-search-mode="offers">العروض</button></div><label class="search-box"><span>⌕</span><input id="globalSearchInput" dir="rtl" placeholder="${searchMode==='stores'?'ابحث عن متجر أو حي...':'ابحث عن منتج أو عرض...'}" autocomplete="off"/></label><div id="globalSearchResults" class="global-search-results">${searchMode==='stores'?'ابحث عن متجر أو حي لعرض النتائج.':'ابحث عن منتج أو عرض لعرض النتائج.'}</div>`,()=>true);
+      openModal('البحث عن المتاجر والعروض',`<div class="search-screen"><div class="search-mode"><button type="button" class="tab ${searchMode==='stores'?'active':''}" data-search-mode="stores">المتاجر</button><button type="button" class="tab ${searchMode==='offers'?'active':''}" data-search-mode="offers">المنتجات والعروض</button></div><label class="search-box"><span>⌕</span><input id="globalSearchInput" dir="rtl" placeholder="${searchMode==='stores'?'ابحث عن متجر أو حي...':'ابحث عن منتج أو عرض...'}" autocomplete="off"/></label><div class="search-tools"><button type="button" data-search-sort="nearest">الأقرب</button><button type="button" data-search-sort="price">الأقل سعراً</button><button type="button" data-search-sort="discount">أكبر خصم</button><button type="button" data-search-sort="new">الأحدث</button></div><div class="search-categories">${categories.slice(1).map(category=>`<button type="button" data-search-category="${escapeHtml(category)}">${escapeHtml(category)}</button>`).join('')}</div><div class="search-history" id="searchHistory"></div><div id="globalSearchResults" class="global-search-results">${searchMode==='stores'?'ابحث عن متجر أو حي لعرض النتائج.':'ابحث عن منتج أو عرض لعرض النتائج.'}</div></div>`,()=>true);
       setTimeout(()=>document.querySelector('#globalSearchInput')?.focus(),30); return;
     }
     if(button.dataset.searchMode){event.preventDefault();event.stopImmediatePropagation();searchMode=button.dataset.searchMode;document.querySelectorAll('[data-search-mode]').forEach(item=>item.classList.toggle('active',item===button));const input=document.querySelector('#globalSearchInput');if(input)input.placeholder=searchMode==='stores'?'ابحث عن متجر أو حي...':'ابحث عن منتج أو عرض...';renderGlobalSearchResults(input?.value||'');return;}
+    if(button.dataset.searchSort){event.preventDefault();event.stopImmediatePropagation();const input=document.querySelector('#globalSearchInput');const value=input?.value||'';state.searchSort=button.dataset.searchSort;renderGlobalSearchResults(value);return;}
+    if(button.dataset.searchCategory){event.preventDefault();event.stopImmediatePropagation();const input=document.querySelector('#globalSearchInput');if(input)input.value=button.dataset.searchCategory;searchMode='offers';renderGlobalSearchResults(button.dataset.searchCategory);return;}
     if(button.dataset.imageSource){event.preventDefault();event.stopImmediatePropagation();const root=document.querySelector("#modalRoot .modal-content");const input=button.dataset.imageSource.startsWith("banner")?root?.querySelector("[name=bannerImage]"):root?.querySelector("[name=image]");if(input)input.click();return;}
 if(button.dataset.storeOffersFilter!==undefined){event.preventDefault();event.stopImmediatePropagation();storeDetailFilter=button.dataset.storeOffersFilter;document.querySelectorAll('[data-store-offers-filter]').forEach(item=>item.classList.toggle('active',item===button));const all=offers.filter(o=>String(o.storeId)===String(storeDetailContext?.id)&&o.active&&o.qty>0&&!expired(o));const visible=storeDetailFilter==='3'?all.filter(o=>offerFavorites.has(String(o.id))):storeDetailFilter==='2'?all.filter(o=>getStore(o.storeId)?.category===storeDetailContext?.category):storeDetailFilter==='1'?[...all].sort((a,b)=>b.qty-a.qty):all;document.querySelector('.store-product-list').innerHTML=visible.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض في هذا القسم.</p>';return;}
     if(button.dataset.shareStore){event.preventDefault();event.stopImmediatePropagation();const store=getStore(button.dataset.shareStore);if(store){const shareText=`${store.name} · ${store.area} — ${location.href}`;if(navigator.share)void navigator.share({title:store.name,text:shareText,url:location.href}).catch(()=>{});else window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`,'_blank','noopener');}return;}

@@ -41,3 +41,13 @@
 - `node --check build-src/auth-enhancements.js` passed.
 - Local Vite build and Pages 404 generation passed.
 - `git diff --check` pending after final artifact sync.
+
+## Phase 3 — profile and location
+- Added a local visitor account page with avatar choices, name, optional phone and age, address description, saved location summary, support, notifications, merchant entry, favorites, and local data removal.
+- Added a location editing flow with GPS accuracy settings (high accuracy, 15 second timeout, zero cache), deferred save, manual address description, and fallback messaging when GPS or reverse geocoding fails.
+- Preserved visitor browsing without authentication and kept profile/location data local.
+
+## Phase 3 verification
+- `node --check build-src/app.js` passed.
+- `node --check build-src/auth-enhancements.js` passed.
+- `git diff --check` passed.
