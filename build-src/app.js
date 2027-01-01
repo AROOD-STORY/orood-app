@@ -4,7 +4,7 @@ const UNIFIED_STORE_KEY = 'unified_orood_store';
 const readUnifiedStore = () => { try { const value = JSON.parse(localStorage.getItem(UNIFIED_STORE_KEY) || 'null'); return value && typeof value === 'object' ? value : null; } catch { return null; } };
 let unifiedStore = readUnifiedStore();
 const categories = ['الكل','سوبرماركت','مطاعم','نظافة','عطور','ملابس','بقالات','إلكترونيات','صيدليات','خضروات وفواكه','لحوم','مستلزمات منزلية','أخرى'];
-const categoryIcons = {'الكل':'✦','سوبرماركت':'▦','مطاعم':'◉','نظافة':'✧','عطور':'✿','ملابس':'◇','بقالات':'●','إلكترونيات':'⌁','صيدليات':'＋','خضروات وفواكه':'✽','لحوم':'◈','مستلزمات منزلية':'⌂','أخرى':'…'};
+const categoryIcons = Object.fromEntries(categories.map((name,index) => [name, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${['M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z','M4 5h16l-1 14H5L4 5Zm3 0V3h2v2m6 0V3h2v2M8 10h8M8 14h8','M6 3v8m3-8v8M4 3v5a3 3 0 0 0 6 0V3m-3 8v10M15 3v18m0-18c4 1 5 5 5 8h-5','M9 3h6l1 4H8l1-4Zm-2 4h10l2 14H5L7 7Zm3 4v6m4-6v6','M9 7h6v3H9zM8 10h8l1 11H7L8 10Zm2-7h4v4h-4zM12 1v2','m9 4 3 2 3-2 5 4-3 4-2-2v11H9V10l-2 2-3-4 5-4Z','M4 6h16l-1 14H5L4 6Zm4 0V4h8v2M8 10h8M8 14h8','M4 4h16v13H4zM8 21h8M12 17v4M7 8h10v5H7z','M9 3h6v6h6v6h-6v6H9v-6H3V9h6z','M12 21C6 21 4 16 5 11c4 0 6 2 7 5 1-3 3-5 7-5 1 5-1 10-7 10ZM12 8c0-3 2-5 5-6 0 3-2 5-5 6Z','M7 5c4-3 10 0 10 5 0 4-3 8-7 8-3 0-5-2-5-5 0-2 1-4 2-5-1-1-1-2 0-3Zm5 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z','m3 11 9-7 9 7v9H3v-9Zm5 9v-6h8v6M8 8h8','M5 12h14'] [index] || 'M5 12h14'}"/></svg>`]));
 const stores = [];
 let offers = [];
 let banners = [];

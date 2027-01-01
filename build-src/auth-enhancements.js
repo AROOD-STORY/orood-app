@@ -297,7 +297,7 @@ export async function installEnhancements(ui) {
     root.dataset.orScreen = map[state.view] || 'entry';
     root.hidden = false;
     document.querySelectorAll('#appView > :not(:first-child)').forEach(el => el.remove());
-    document.querySelectorAll('.mobile-nav').forEach(el => { el.hidden = state.view !== 'customer'; });
+    document.querySelectorAll('.mobile-nav').forEach(el => { el.hidden = !['customer','customer-account'].includes(state.view); });
     root.querySelectorAll('.welcome-logo,.topbar-logo').forEach(el => { el.dataset.orLogo = 'true'; });
     root.querySelectorAll('.welcome-visual,.merchant-3d').forEach(el => { el.dataset.orArt = 'true'; });
     root.querySelectorAll('.role-cards,.merchant-modal').forEach(el => { el.dataset.orActions = 'true'; });
@@ -362,9 +362,14 @@ export async function installEnhancements(ui) {
   }
 
   function renderCustomerAccount() {
-    const profile=customerProfile||{};
-    const locationLabel=localStorage.getItem('oroud-location')||'لم يتم حفظ موقع بعد';
-    app.innerHTML='<section class="account-page"><div class="account-page-head"><button class="back-link" data-customer-nav="home">← الرئيسية</button><h1>حسابي</h1></div><section class="account-profile-card"><div class="profile-avatar" data-avatar-preview>'+escapeHtml(profile.avatar||'ع')+'</div><div class="avatar-options">'+['ع','م','س','ن','ر','☆'].map(item=>'<button type="button" data-avatar="'+item+'">'+item+'</button>').join('')+'</div><form id="customerAccountForm"><div class="form-grid"><div class="field"><label>الاسم</label><input name="name" maxlength="60" value="'+escapeHtml(profile.name||'')+'" placeholder="اسمك"/></div><div class="field"><label>رقم الهاتف (اختياري)</label><input name="phone" inputmode="tel" value="'+escapeHtml(profile.phone||'')+'" placeholder="رقم التواصل"/></div><div class="field"><label>العمر (اختياري)</label><input name="age" type="number" min="10" max="100" value="'+escapeHtml(profile.age||'')+'" placeholder="العمر"/></div><div class="field full"><label>وصف العنوان</label><input name="address" value="'+escapeHtml(profile.address||locationLabel)+'" placeholder="الحي أو معلم قريب"/></div></div><div class="account-location-card"><div><strong>الموقع المحفوظ</strong><small>'+escapeHtml(locationLabel)+'</small></div><button type="button" class="outline-button" data-open-map>تعديل الموقع</button></div><div class="account-map-preview"><span>المكلا · معاينة الموقع</span></div><button class="primary-button wide-button" type="submit">حفظ التغييرات</button></form></section><div class="account-shortcuts"><button class="shortcut-card" data-customer-nav="favorites"><b>♡</b><span>المفضلة<small>المتاجر والمنتجات المحفوظة</small></span></button><button class="shortcut-card" data-open-notifications><b>♧</b><span>الإشعارات<small>آخر التنبيهات</small></span></button><button class="shortcut-card" data-open-chat><b>?</b><span>الدعم والمساعد<small>ابحث واسأل بالعربية</small></span></button><button class="shortcut-card" data-view="merchant-entry"><b>▤</b><span>دخول التاجر<small>إدارة المتجر والعروض</small></span></button><button class="shortcut-card danger" data-clear-visitor><b>⌫</b><span>حذف البيانات المحلية<small>إزالة بيانات الزائر من هذا الجهاز</small></span></button></div></section>';
+    const profile = customerProfile || {};
+    const locationLabel = localStorage.getItem('oroud-location') || 'لم يتم حفظ موقع بعد';
+    const point = currentPosition && Number.isFinite(Number(currentPosition.lat)) && Number.isFinite(Number(currentPosition.lng)) ? currentPosition : null;
+    const avatarSet = ['sun','leaf','star','wave','shop'];
+    const avatars = avatarSet.map((name, index) => '<button type="button" data-avatar="' + name + '" aria-label="صورة رمزية ' + (index + 1) + '"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="hsl(' + (145 + index * 34) + ' 55% 42%)"/><path d="' + (index % 2 ? 'M13 29c5-9 17-12 23-3-5 8-14 11-23 3Z' : 'M17 31c0-10 5-16 7-16s7 6 7 16c-5 3-9 3-14 0Z') + '" fill="white" opacity=".92"/></svg></button>').join('');
+    const avatarMarkup = profile.photo ? '<img src="' + escapeHtml(profile.photo) + '" alt="الصورة الشخصية"/>' : '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="var(--primary)"/><path d="M15 35c2-8 16-8 18 0" fill="none" stroke="var(--primary-contrast)" stroke-width="3"/><circle cx="24" cy="19" r="6" fill="var(--primary-contrast)"/></svg>';
+    app.innerHTML = '<section class="account-page"><div class="account-page-head"><button class="back-link" data-customer-nav="home">← الرئيسية</button><h1>حسابي</h1></div><section class="account-profile-card"><div class="profile-avatar" data-avatar-preview>' + avatarMarkup + '</div><label class="outline-button avatar-upload" for="customerPhoto">إضافة صورة شخصية</label><input id="customerPhoto" type="file" accept="image/*" hidden/><div class="avatar-options" aria-label="اختيار صورة رمزية">' + avatars + '</div><form id="customerAccountForm"><div class="form-grid"><div class="field full"><label>الاسم</label><input name="name" maxlength="60" value="' + escapeHtml(profile.name || '') + '" placeholder="اسمك"/></div><div class="field"><label>رقم الهاتف (اختياري)</label><input name="phone" inputmode="tel" value="' + escapeHtml(profile.phone || '') + '" placeholder="رقم التواصل"/></div><div class="field"><label>العمر (اختياري)</label><input name="age" type="number" min="10" max="100" value="' + escapeHtml(profile.age || '') + '" placeholder="العمر"/></div><div class="field full"><label>وصف العنوان</label><textarea name="address" rows="2" placeholder="الحي أو معلم قريب">' + escapeHtml(profile.address || '') + '</textarea></div></div><div class="account-location-card"><div><strong>الموقع المحفوظ</strong><small>' + escapeHtml(locationLabel) + '</small></div><button type="button" class="outline-button" data-open-map>تعديل الموقع</button></div><div class="account-map-preview ' + (point ? 'has-coordinates' : '') + '">' + (point ? '<span>موقع محفوظ · ' + Number(point.lat).toFixed(4) + ', ' + Number(point.lng).toFixed(4) + '</span>' : '<span>أضف موقعاً لحساب المسافة وعرض المتاجر القريبة</span>') + '</div><button class="primary-button wide-button" type="submit">حفظ التغييرات</button></form></section><div class="account-shortcuts"><button class="shortcut-card" data-customer-nav="favorites"><b>♡</b><span>المفضلة<small>المتاجر والمنتجات المحفوظة</small></span></button><button class="shortcut-card" data-open-notifications><b>♧</b><span>الإشعارات<small>آخر التنبيهات</small></span></button><button class="shortcut-card" data-open-chat><b>?</b><span>الدعم والمساعد<small>ابحث واسأل بالعربية</small></span></button><button class="shortcut-card" data-view="merchant-entry"><b>▤</b><span>دخول التاجر<small>إدارة المتجر والعروض</small></span></button><button class="shortcut-card danger" data-clear-visitor><b>⌫</b><span>حذف البيانات المحلية<small>إزالة بيانات الزائر من هذا الجهاز</small></span></button></div></section>';
+    app.querySelector('#customerPhoto')?.addEventListener('change', event => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { customerProfile = {...(customerProfile || {}), photo: String(reader.result), avatar: ''}; localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile)); const preview = app.querySelector('[data-avatar-preview]'); if (preview) preview.innerHTML = '<img src="' + escapeHtml(String(reader.result)) + '" alt="الصورة الشخصية"/>'; }; reader.readAsDataURL(file); });
   }
   function openMapPicker(){
     window.__pendingMapPoint=currentPosition?{lat:currentPosition.lat,lng:currentPosition.lng}:null;
@@ -409,11 +414,12 @@ export async function installEnhancements(ui) {
   function renderMobileNav() {
     let nav = document.querySelector('.mobile-nav');
     if (!nav) { nav = document.createElement('nav'); nav.className = 'mobile-nav'; document.body.append(nav); }
-    nav.hidden = state.view !== 'customer';
+    nav.hidden = !['customer','customer-account'].includes(state.view);
     if (nav.hidden) return;
     const current=state.customerAccountOpen?'account':state.sort==='المفضلة'?'favorites':state.showAllOffers?'offers':'home';
     const links = [['⌂','الرئيسية','home'],['▣','العروض','offers'],['♡','المفضلة','favorites'],['♙','حسابي','account']];
-    nav.innerHTML = links.map(([icon,label,action]) => `<button class="${current===action?'active':''}" aria-current="${current===action?'page':'false'}" data-customer-nav="${action}"><b>${icon}</b>${label}</button>`).join('');
+    const icons={home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',offers:'<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>',favorites:'<path d="M20.8 8.7c0 5.2-8.8 10.3-8.8 10.3S3.2 13.9 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z"/>',account:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'};
+    nav.innerHTML = links.map(([,label,action]) => `<button class="${current===action?'active':''}" aria-current="${current===action?'page':'false'}" data-customer-nav="${action}"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[action]}</svg><span>${label}</span></button>`).join('');
   }
 
   function renderSplash(){app.innerHTML=`<section class="splash-screen" aria-label="جارٍ تحميل التطبيق"><img class="splash-logo" src="${splashLogoUrl}" alt="شعار عروض"/><span class="splash-loader" role="status" aria-label="جارٍ التحميل"></span></section>`;clearTimeout(renderSplash.timer);renderSplash.timer=setTimeout(()=>{sessionStorage.setItem('oroud-splash-shown','1');if(state.view==='splash'){state.view=splashNextView;ui.render();}},1400);}
@@ -461,22 +467,34 @@ export async function installEnhancements(ui) {
     const storeHeading=[...app.querySelectorAll('.section-head')].find(section=>section.textContent.includes('متاجر حولك')||section.textContent.includes('المتاجر المعتمدة'));
     if(storeHeading){const title=storeHeading.querySelector('h2');if(title)title.textContent='المتاجر المعتمدة';}
     app.querySelectorAll('.content-toolbar').forEach(toolbar=>toolbar.remove());
-    const categoryBlock=app.querySelector('.categories');
-    if(categoryBlock&&!app.querySelector('.filter-row'))categoryBlock.insertAdjacentHTML('afterend',`<div class="filter-row"><button type="button" class="filter-chip ${state.category==='الكل'&&!state.nearestOnly?'active':''}" data-filter="all">الكل</button><button type="button" class="filter-chip ${state.nearestOnly?'active':''}" data-filter="nearest">الأقرب إليّ</button>${categories.slice(1).map(c=>`<button type="button" class="filter-chip ${state.category===c?'active':''}" data-filter="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>`);
+    app.querySelector('.filter-row')?.remove();
+    app.querySelector('.categories')?.setAttribute('id','customerCategories');
     if(state.search){const query=state.search.toLocaleLowerCase('ar');app.querySelectorAll('[data-quick-view]').forEach(card=>{const item=offers.find(offer=>String(offer.id)===String(card.dataset.quickView)),store=item&&getStore(item.storeId);card.hidden=!item||![item.title,item.description,store?.name,store?.area].some(value=>String(value||'').toLocaleLowerCase('ar').includes(query));});}
     if(state.sort==='المفضلة'){
       const toolbar=app.querySelector('.content-toolbar');
       if(toolbar&&!app.querySelector('.favorite-switch')) toolbar.insertAdjacentHTML('beforebegin',`<div class="favorite-switch" role="tablist"><button type="button" data-favorite-type="offers" class="${favoriteView==='offers'?'active':''}">العروض المفضلة</button><button type="button" data-favorite-type="stores" class="${favoriteView==='stores'?'active':''}">المتاجر المفضلة</button></div>`);
-      app.querySelector('.welcome-row')?.setAttribute('hidden','');app.querySelector('.home-search')?.setAttribute('hidden','');app.querySelector('.hero')?.setAttribute('hidden','');app.querySelector('.filter-row')?.setAttribute('hidden','');toolbar?.setAttribute('hidden','');
+      app.querySelector('.welcome-row')?.setAttribute('hidden','');app.querySelector('.home-search')?.setAttribute('hidden','');app.querySelector('.hero')?.setAttribute('hidden','');toolbar?.setAttribute('hidden','');
       app.querySelectorAll('.offer-grid').forEach(grid=>{grid.hidden=favoriteView!=='offers';if(favoriteView==='offers')grid.innerHTML=offers.filter(o=>offerFavorites.has(String(o.id))&&o.active&&o.qty>0&&!expired(o)&&approved(getStore(o.storeId))).map(offerCard).join('')||'<div class="empty-state">لا توجد عروض محفوظة في المفضلة بعد.</div>';});
       const storeGrid=toolbar?.nextElementSibling;if(storeGrid?.classList.contains('stores-grid'))storeGrid.hidden=favoriteView!=='stores';
       toolbar?.querySelector('.tabs')?.setAttribute('hidden','');
       const newStores=app.querySelector('.new-stores-panel');if(newStores)newStores.hidden=true;
       app.querySelectorAll('.section-head').forEach(section=>{if(section.textContent.includes('متاجر حولك')||section.textContent.includes('المتاجر المعتمدة')||section.textContent.includes('متاجر موثقة'))section.hidden=favoriteView!=='stores';if(section.textContent.includes('عروض ما تنفوت'))section.hidden=favoriteView!=='offers';});
     }
+    if(state.showAllOffers && state.sort!=='المفضلة'){
+      app.querySelector('.welcome-row')?.setAttribute('hidden','');
+      app.querySelector('.home-search')?.setAttribute('hidden','');
+      app.querySelector('.today-strip')?.setAttribute('hidden','');
+      app.querySelector('.categories')?.setAttribute('hidden','');
+      app.querySelector('.category-heading')?.setAttribute('hidden','');
+      app.querySelector('.hero')?.setAttribute('hidden','');
+      app.querySelector('.customer-tabs')?.setAttribute('hidden','');
+      app.querySelectorAll('.stores-grid,.store-list,.new-stores-panel').forEach(item=>item.setAttribute('hidden',''));
+      app.querySelectorAll('.section-head').forEach(section=>{if(!section.textContent.includes('عروض ما تنفوت'))section.setAttribute('hidden','');});
+      const offerHeading=[...app.querySelectorAll('.section-head')].find(section=>section.textContent.includes('عروض ما تنفوت'));
+      if(offerHeading){offerHeading.removeAttribute('hidden');offerHeading.querySelector('h2')?.replaceChildren(document.createTextNode('كل العروض'));}
+    }
     const profileName=document.querySelector('.profile-mini strong');if(profileName&&customerProfile?.name)profileName.textContent=customerProfile.name;
     const profileRole=document.querySelector('.profile-mini small');if(profileRole&&customerProfile?.age)profileRole.textContent=`زبون · ${new Intl.NumberFormat('en-US').format(customerProfile.age)} سنة`;
-    app.querySelector('.filter-row')?.setAttribute('id','customerCategories');
     app.querySelector('.hero')?.setAttribute('aria-roledescription','carousel');
     if(hero)hero.hidden=false;
     if (promoIndex < 0) rotatePromo(false);
@@ -1118,7 +1136,7 @@ export async function installEnhancements(ui) {
     if (quickCard && !event.target.closest('button,a')) { const offer=offers.find(item=>String(item.id)===String(quickCard.dataset.quickView)); if(offer){event.preventDefault();event.stopImmediatePropagation();renderQuickView(offer);} return; }
     const button = event.target.closest('button');
     if (!button) return;
-    if(button.dataset.avatar!==undefined){event.preventDefault();event.stopImmediatePropagation();const preview=document.querySelector('[data-avatar-preview]');if(preview)preview.textContent=button.dataset.avatar;customerProfile={...(customerProfile||{}),avatar:button.dataset.avatar};localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile));return;}
+    if(button.dataset.avatar!==undefined){event.preventDefault();event.stopImmediatePropagation();const preview=document.querySelector('[data-avatar-preview]');if(preview){preview.innerHTML='<span class="avatar-symbol" aria-hidden="true">✦</span>';preview.dataset.avatar=button.dataset.avatar;}customerProfile={...(customerProfile||{}),avatar:button.dataset.avatar,photo:''};localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile));return;}
     if(button.hasAttribute('data-guide')){event.preventDefault();event.stopImmediatePropagation();openModal('دليل الزبون','<p>تصفح العروض والمتاجر القريبة منك، واستخدم البحث والتصنيفات للوصول إلى العرض المناسب.</p><p class="table-muted">يمكنك العودة إلى هذا الدليل في أي وقت.</p>',()=>true);return;}
     if (button.dataset.imageSource) {
       event.preventDefault(); event.stopImmediatePropagation();
@@ -1237,11 +1255,10 @@ export async function installEnhancements(ui) {
       if (action==='account') {state.customerAccountOpen=true;state.view='customer-account';ui.render();return;}
       state.customerAccountOpen=false;
       if (action==='home') {state.sort='الكل';state.showAllOffers=false;secureSetView('customer');}
+      else if(action==='offers'){state.customerAccountOpen=false;state.sort='الكل';state.showAllOffers=true;secureSetView('customer');setTimeout(()=>document.querySelector('.offer-grid')?.scrollIntoView({behavior:'smooth',block:'start'}),30);}
       else {
         if (state.view!=='customer') secureSetView('customer');
         if (action==='favorites') { state.sort='المفضلة';state.showAllOffers=false;favoriteView='offers';ui.render(); }
-        if (action==='categories') app.querySelector('#customerCategories')?.scrollIntoView({behavior:'smooth',block:'center'});
-        if (action==='search') document.querySelector('#storeSearch')?.focus();
       }
       return;
     }

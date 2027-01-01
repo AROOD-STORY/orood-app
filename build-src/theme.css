@@ -189,3 +189,92 @@ html,body{min-height:100%;min-height:100dvh;overflow-x:hidden}
 .mobile-nav[hidden]{display:none!important}
 @media(max-width:580px){.welcome-screen,.splash-screen{gap:clamp(24px,5vh,42px);padding-inline:18px}.welcome-logo,.splash-logo{width:min(205px,60vw)}.role-card{min-height:80px;padding:15px 17px!important}}
 @media(max-height:500px){.welcome-screen{gap:16px}.welcome-logo{max-height:19vh}.role-cards{gap:9px}.role-card{min-height:68px;padding-block:11px!important}.splash-screen{gap:16px}.splash-logo{max-height:32vh}}
+/* Unified OROOD theme and mobile surface contract */
+:root {
+  --app-bg: #F6FAF8;
+  --surface: #ffffff;
+  --surface-2: #eef6f2;
+  --input-bg: #f7fbf9;
+  --border: #d7e7df;
+  --text: #10251e;
+  --muted: #61766d;
+  --icon: #00875A;
+  --primary: #00875A;
+  --primary-contrast: #ffffff;
+  --shadow: 0 10px 30px rgba(15,65,47,.10);
+  --nav-bg: rgba(255,255,255,.96);
+}
+html[data-theme="dark"] {
+  --app-bg: #090F15;
+  --surface: #121D23;
+  --surface-2: #17262c;
+  --input-bg: #0d171d;
+  --border: #263b42;
+  --text: #f4fbf8;
+  --muted: #a8bbb5;
+  --icon: #20E5A5;
+  --primary: #20E5A5;
+  --primary-contrast: #062018;
+  --shadow: 0 14px 34px rgba(0,0,0,.28);
+  --nav-bg: rgba(18,29,35,.97);
+}
+html, body, .app-shell, .main-content, .view-content { background: var(--app-bg); color: var(--text); }
+.sidebar, .topbar, .panel, .access-card, .account-profile-card, .account-shortcuts,
+.store-card, .store-row, .offer-card, .stat-card, .merchant-modal, .modal,
+.today-strip, .location-card, .account-location-card {
+  background: var(--surface); color: var(--text); border-color: var(--border); box-shadow: var(--shadow);
+}
+.field input, .field select, .field textarea, input, select, textarea {
+  background: var(--input-bg); color: var(--text); border-color: var(--border);
+}
+.field label, .section-head p, .table-muted, .field-hint, .access-note,
+.store-row-copy small, .store-row-meta, .account-location-card small { color: var(--muted); }
+button, .icon-button, .nav-item { color: var(--text); }
+.primary-button, .wide-button[type="submit"], button.primary { background: var(--primary); color: var(--primary-contrast); border-color: var(--primary); }
+.outline-button, .text-link { border-color: var(--border); color: var(--primary); background: transparent; }
+.topbar-logo, .brand-logo { width: auto; height: 34px; object-fit: contain; background: transparent; box-shadow: none; border-radius: 0; }
+.mobile-nav { background: var(--nav-bg); border-color: var(--border); box-shadow: 0 -8px 28px rgba(0,0,0,.12); padding-bottom: max(8px, env(safe-area-inset-bottom)); grid-template-columns: repeat(4, 1fr); }
+.mobile-nav button { color: var(--muted); background: transparent; }
+.mobile-nav button.active { color: var(--primary); }
+.view-content { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.account-page { max-width: 720px; margin: auto; padding: 18px 14px 30px; }
+.account-page-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.account-page-head h1 { margin: 0; font-size: 1.4rem; }
+.account-profile-card { padding: 20px; border-radius: 24px; }
+.profile-avatar { width: 82px; height: 82px; border-radius: 50%; margin: 0 auto 12px; display: grid; place-items: center; background: var(--surface-2); border: 3px solid var(--primary); overflow: hidden; font-size: 0; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar-options { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 18px; }
+.avatar-options button { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); padding: 7px; }
+.avatar-options svg { width: 100%; height: 100%; }
+.account-profile-card .form-grid { gap: 14px; }
+.account-location-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0; padding: 14px; border: 1px solid var(--border); border-radius: 16px; }
+.account-location-card small { display: block; margin-top: 4px; }
+.account-map-preview { min-height: 120px; border-radius: 16px; background: var(--surface-2); border: 1px dashed var(--border); display: grid; place-items: center; color: var(--muted); margin-bottom: 16px; overflow: hidden; }
+.account-map-preview.has-coordinates { background: linear-gradient(135deg, var(--surface-2), var(--input-bg)); }
+.account-shortcuts { margin-top: 14px; padding: 8px; border-radius: 20px; }
+.shortcut-card { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); text-align: start; }
+.shortcut-card:last-child { border-bottom: 0; }
+.shortcut-card b { color: var(--primary); font-size: 1.25rem; }
+.shortcut-card small { display: block; color: var(--muted); margin-top: 3px; }
+.filter-row { display: none !important; }
+.customer-home > .welcome-row { margin-top: 4px; }
+.category-heading { margin-bottom: 8px; }
+.categories { display: flex; overflow-x: auto; gap: 10px; padding: 4px 2px 12px; scrollbar-width: none; }
+.categories::-webkit-scrollbar { display: none; }
+.categories .category { flex: 0 0 72px; min-height: 72px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 16px; }
+.categories .category span { color: var(--primary); }
+.avatar-upload { display: block; width: fit-content; margin: 0 auto 14px; padding: 9px 14px; border-radius: 999px; cursor: pointer; }
+.avatar-symbol { color: var(--primary); font-size: 2rem; }
+.customer-home .welcome-row h1 { font-size: clamp(1.25rem, 4vw, 1.7rem); }
+.customer-home .welcome-row p { color: var(--muted); }
+.customer-home .hero { border-radius: 22px; overflow: hidden; }
+.merchant-entry .primary-button, .merchant-modal .primary-button { background: var(--primary); color: var(--primary-contrast); }
+@media (max-width: 720px) {
+  .sidebar { display: none; }
+  .main-content { width: 100%; }
+  .topbar { position: sticky; top: 0; z-index: 20; }
+  .view-content { padding-inline: 12px; }
+  .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat-card { padding: 14px; }
+  .merchant-offer-table tr { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 12px; }
+}
