@@ -186,3 +186,23 @@ ode --check passed for uild-src/app.js, uild-src/auth-enhancements.js, and ui
 - `git diff --check` passed.
 - Existing Vite preview responds with HTTP 200 at `http://172.20.1.18:4175/orood-app/`.
 - Commit: `4004c76 fix: selectively restore customer visuals`.
+
+## Merchant auth restoration and scoped customer polish — 2027-01-01
+
+- Cause: the selective rollback removed the unified visual contract that previously colored merchant `.access-screen`, `.access-card`, fields, and primary buttons with the approved navy and turquoise treatment. Legacy green/light rules then won the cascade.
+- Restored merchant auth styling through the scoped `.merchant-auth-screen` rules only. Login, registration, OTP, store creation, Google auth, validation, upload, location, and approval flows remain intact.
+- Added mobile-first spacing, 50px inputs, single-column registration layout, safe-area padding, and a non-overlapping back button.
+- Repaired customer bottom navigation SVG sizing and stroke rendering.
+- Kept transparent header logos and scoped customer profile avatar/background improvements.
+- Connected the header location control to the existing shared Leaflet picker used by the profile, preserving saved locations and manual/GPS marker selection.
+- Replaced visible merchant approval status identifiers with natural Arabic wording where displayed.
+
+### Verification
+
+- JavaScript syntax checks passed for `build-src/app.js`, `build-src/auth-enhancements.js`, and `build-src/public/admin-95.js`.
+- Vite production build passed and generated `build-src/dist/404.html`.
+- `git diff --check` passed.
+- Vite preview remains available at `http://172.20.1.18:4175/orood-app/` and returned HTTP 200.
+- Commit: `9aff940 fix: restore scoped merchant auth design`.
+
+Manual mobile verification is still recommended for merchant login, long registration scrolling, customer navigation, profile avatar selection, and the shared map picker at narrow viewport heights.
