@@ -169,3 +169,20 @@ ode --check passed for uild-src/app.js, uild-src/auth-enhancements.js, and ui
 ### External configuration still required
 - Supabase Auth must allow https://arood-story.github.io/orood-app/admin-95.html as a redirect URL. Add the local development callback used for testing if needed. Google OAuth provider settings must continue to use the Supabase project callback.
 - No live Supabase settings, database records, firewall settings, or PWA launcher icons were changed.
+
+## Selective visual rollback — 2027-01-01
+
+- Restored the approved customer home proportions with one horizontal category row, compact cards, and four equal bottom navigation sections.
+- Kept the transparent logo, SVG category icons, Offers navigation, search, filtering, and Supabase data behavior.
+- Scoped profile color treatment to `.customer-profile-screen` so dark mode uses dark surfaces and readable text while light mode uses white cards and light inputs.
+- Preserved the approved coastal welcome and splash designs; added viewport and safe-area sizing so the coastline fills mobile height without a dark strip.
+- Merchant screens were not changed in this rollback.
+- Admin Google OAuth remains standalone at `admin-95.html` and retains email plus `is_admin` authorization checks. Supabase still needs `https://arood-story.github.io/orood-app/admin-95.html` in the Auth redirect allowlist.
+
+### Verification
+
+- Node syntax checks passed for `build-src/app.js`, `build-src/auth-enhancements.js`, and `build-src/public/admin-95.js` using the existing local runtime.
+- Vite production build passed and generated `build-src/dist/404.html`.
+- `git diff --check` passed.
+- Existing Vite preview responds with HTTP 200 at `http://172.20.1.18:4175/orood-app/`.
+- Commit: `4004c76 fix: selectively restore customer visuals`.
