@@ -278,3 +278,12 @@ button, .icon-button, .nav-item { color: var(--text); }
   .stat-card { padding: 14px; }
   .merchant-offer-table tr { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 12px; }
 }
+/* Final token precedence for legacy selectors */
+html[data-theme="dark"] body,html[data-theme="dark"] .app-shell,html[data-theme="dark"] .main-content,html[data-theme="dark"] .view-content{background:#090F15;color:#f4fbf8}
+html[data-theme="dark"] :is(.sidebar,.topbar,.panel,.access-card,.account-profile-card,.account-shortcuts,.store-card,.store-row,.offer-card,.stat-card,.merchant-modal,.modal,.today-strip,.location-card,.account-location-card){background:#121D23;color:#f4fbf8;border-color:#263b42}
+html[data-theme="dark"] :is(.field input,.field select,.field textarea,input,select,textarea){background:#0d171d;color:#f4fbf8;border-color:#263b42}
+html[data-theme="dark"] :is(.primary-button,.wide-button[type="submit"],button.primary){background:#20E5A5;color:#062018;border-color:#20E5A5}
+html[data-theme="light"] body,html[data-theme="light"] .app-shell,html[data-theme="light"] .main-content,html[data-theme="light"] .view-content{background:#F6FAF8;color:#10251e}
+html[data-theme="light"] :is(.sidebar,.topbar,.panel,.access-card,.account-profile-card,.account-shortcuts,.store-card,.store-row,.offer-card,.stat-card,.merchant-modal,.modal,.today-strip,.location-card,.account-location-card){background:#fff;color:#10251e;border-color:#d7e7df}
+html[data-theme="light"] :is(.field input,.field select,.field textarea,input,select,textarea){background:#f7fbf9;color:#10251e;border-color:#d7e7df}
+html[data-theme="light"] :is(.primary-button,.wide-button[type="submit"],button.primary){background:#00875A;color:#fff;border-color:#00875A}
