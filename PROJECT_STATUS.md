@@ -119,3 +119,16 @@
 - نجح `node test.mjs` داخل الحزمة (`OK` و`GPS mock OK`) دون اتصال خارجي.
 - نجح بناء Vite المحلي وإنشاء `dist/404.html`، ثم زُمنت `index.html` و`404.html` و`assets/` إلى جذر النشر حسب آلية المشروع.
 - لم تُستخدم قاعدة البيانات الحية، ولم يُنفذ `git push` أو نشر. لم يُشغّل اختبار متصفح تفاعلي جديد؛ تبقى مراجعة جلسات OAuth وSupabase وGPS الأصلي والرفع على جهاز فعلي غير مثبتة.
+
+## المرحلة الحادية عشرة — إصلاح عقد الواجهة وربط المرجع
+
+- أضيف build-src/layout.css إلى مدخل build-src/index.html وربطت قواعده بعناصر DOM الفعلية.
+- أضيفت decorateVisualContract() إلى build-src/auth-enhancements.js بعد كل رندر لتعيين سمات الواجهة للشاشة الفعلية النشطة مع إبقاء مسار المصادقة والرندر الموحد.
+- ثُبتت خلفية الساحل المحلية coast-night.png عبر --coast.
+- قُصت مراجع الشاشات الست إلى E:/عروض/Orood-Review/visual-fix/ref-*.png خارج المستودع.
+
+## التحقق
+
+- node --check app.js وnode --check auth-enhancements.js وnode --check scripts/create-pages-404.mjs مرّت.
+- نجح بناء Vite المحلي وإنشاء dist/404.html.
+- لم يتغير Supabase أو OAuth أو RLS ولم يُنفذ push.

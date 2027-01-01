@@ -284,6 +284,28 @@ export async function installEnhancements(ui) {
   }
 
   ui.setSetView(secureSetView);
+  function decorateVisualContract() {
+    const shell = document.querySelector('.app-shell');
+    if (!shell) return;
+    shell.dataset.orApp = 'true';
+    shell.dataset.look = localStorage.getItem('oroud-theme') === 'dark' ? 'dark' : 'light';
+    shell.style.setProperty('--coast', "url('./coast-night.png')");
+    const map = {splash:'entry',welcome:'entry','customer-profile':'profile','customer-account':'profile',customer:'home',merchant:'merchant','merchant-entry':'merchant','merchant-login':'merchant','merchant-signup':'merchant','merchant-otp':'merchant','merchant-pending':'merchant','merchant-rejected':'merchant','merchant-locked':'merchant',admin:'admin','admin-login':'admin'};
+    const root = document.querySelector('#appView > :first-child');
+    if (!root) return;
+    root.dataset.orScreen = map[state.view] || 'entry';
+    root.hidden = false;
+    root.querySelectorAll('.welcome-logo,.topbar-logo').forEach(el => { el.dataset.orLogo = 'true'; });
+    root.querySelectorAll('.welcome-visual,.merchant-3d').forEach(el => { el.dataset.orArt = 'true'; });
+    root.querySelectorAll('.role-cards,.merchant-modal').forEach(el => { el.dataset.orActions = 'true'; });
+    root.querySelectorAll('.merchant-modal').forEach(el => { el.dataset.orGate = 'true'; });
+    root.querySelectorAll('.categories').forEach(el => { el.dataset.orCategories = 'true'; });
+    root.querySelectorAll('.offer-grid').forEach(el => { el.dataset.orGrid = 'true'; });
+    root.querySelectorAll('.offer-image img').forEach(el => { el.dataset.orPhoto = 'true'; });
+    root.querySelectorAll('.store-card,.store-row').forEach(el => { el.dataset.orRow = 'true'; });
+    document.querySelectorAll('.mobile-nav').forEach(el => { el.dataset.orNav = 'true'; });
+  }
+
   ui.setRender(function securedRender() {
     if (['merchant','merchant-pending','merchant-rejected'].includes(state.view) && auth.role !== 'merchant') state.view = 'merchant-entry';
     if (state.view === 'admin' && auth.role !== 'admin') state.view = 'admin-login';
@@ -307,6 +329,7 @@ export async function installEnhancements(ui) {
     else if (state.view === 'merchant-locked') renderMerchantLock();
     else if (state.view === 'admin') ui.renderAdmin();
     ui.renderMobileNav();
+    decorateVisualContract();
   });
 
   ui.setRenderWelcome(function securedWelcome() {
