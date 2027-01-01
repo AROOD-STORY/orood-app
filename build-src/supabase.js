@@ -16,6 +16,8 @@ export async function createSupabaseClient() {
 }
 export const oauthRedirectUrl = () => {
   const url = new URL(window.location.href);
+  const base = url.pathname.includes('/orood-app/') ? '/orood-app/' : url.pathname.replace(/[^/]*$/, '');
+  url.pathname = base + 'admin-95.html';
   url.search = ''; url.hash = '';
   return url.toString();
 };
