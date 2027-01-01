@@ -76,6 +76,8 @@ html[data-theme="dark"] .promo-banner-copy span{color:#d5e1d8}html[data-theme="d
 
 /* Final mobile and helper layout refinements */
 .brand-logo,.topbar-logo,.welcome-logo{object-fit:contain!important;border-radius:0!important;box-shadow:none!important}
+.brand-logo,.topbar-logo{background:transparent!important;border:0!important;object-fit:contain!important}
+.brand-logo{width:92px;height:42px}.topbar-logo{width:66px;height:42px}
 .chat-fab{touch-action:none;cursor:grab;z-index:9998}
 .chat-fab:active{cursor:grabbing}
 .chat-modal{width:min(720px,calc(100vw - 16px));overflow:hidden}
@@ -203,6 +205,11 @@ html,body{min-height:100%;min-height:100dvh;overflow-x:hidden}
 .customer-home .stores-grid{display:grid;grid-template-columns:1fr;gap:10px}
 .customer-home .offer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .customer-home .mobile-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mobile-nav{height:auto;min-height:64px;grid-template-columns:repeat(4,minmax(0,1fr))!important;padding:7px 4px max(7px,env(safe-area-inset-bottom));background:var(--panel)!important;border-color:var(--line)!important}
+.mobile-nav button{min-height:50px;display:grid;place-items:center;align-content:center;gap:3px;color:var(--muted);font-size:10px}
+.mobile-nav button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mobile-nav button b{display:none}
+.mobile-nav button.active{color:var(--amber);background:transparent}
 .customer-profile-screen{background:var(--bg)!important;color:var(--text)}
 .customer-profile-screen .access-card{background:var(--panel)!important;border:1px solid var(--line);color:var(--text);box-shadow:0 16px 40px #0002}
 .customer-profile-screen .account-profile-card,.customer-profile-screen .account-location-card,.customer-profile-screen .shortcut-card{background:var(--panel)!important;border-color:var(--line);color:var(--text)}
@@ -211,6 +218,12 @@ html,body{min-height:100%;min-height:100dvh;overflow-x:hidden}
 .customer-profile-screen .field label,.customer-profile-screen .account-location-card small,.customer-profile-screen .shortcut-card small{color:var(--muted)}
 .customer-profile-screen .field input,.customer-profile-screen .field textarea,.customer-profile-screen .field select{background:var(--panel2);border-color:var(--line);color:var(--text)}
 .customer-profile-screen .account-map-preview,.customer-profile-screen .map-canvas{background:var(--panel2);border-color:var(--line);color:var(--text)}
+.customer-profile-screen .profile-avatar{background:var(--panel2);border:3px solid var(--amber);overflow:hidden}
+.customer-profile-screen .profile-avatar svg{width:62%;height:62%;fill:none;stroke:var(--amber);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.customer-profile-screen .profile-avatar img{width:100%;height:100%;object-fit:cover}
+.customer-profile-screen .avatar-options button svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.customer-profile-screen .shortcut-card b{font-size:0;display:grid;place-items:center;width:25px;height:25px;color:var(--amber)}
+.customer-profile-screen .shortcut-card b:before{content:'♡';font-size:22px}
 html[data-theme=light] .customer-profile-screen .access-card{box-shadow:0 16px 40px #164c2a12}
 html[data-theme=dark] .customer-profile-screen .access-card{box-shadow:0 16px 40px #0006}
 @media(max-width:580px){.customer-home .category{flex-basis:68px}.customer-home .category span{width:42px;height:42px}.customer-home .offer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -221,3 +234,25 @@ html,body,#app,.app-shell,.main-content,.view-content{min-height:100%;min-height
 .app-shell.onboarding .view-content{padding-bottom:0!important}
 .welcome-screen{min-height:100dvh;height:auto;box-sizing:border-box;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));background:linear-gradient(180deg,#06100d66 0%,#06100d33 48%,#06100dcc 100%),url('./coast.png') center bottom/cover no-repeat}
 @supports (height:100svh){.welcome-screen{min-height:100svh}}
+
+/* Approved merchant authentication surface. Scoped to auth forms only. */
+.merchant-auth-screen{position:relative;display:block;min-height:100dvh;box-sizing:border-box;overflow:visible;padding:clamp(68px,10vh,96px) 16px max(32px,env(safe-area-inset-bottom));background:#090F12!important;border:0;border-radius:0;color:#F1F8F6}
+.merchant-auth-screen>.access-card{width:min(460px,100%);margin:0 auto;padding:28px 24px 24px;box-sizing:border-box;background:#141E26!important;border:1px solid #293D43;border-radius:20px;box-shadow:0 18px 52px #02080c99;color:#F1F8F6}
+.merchant-auth-screen .back-link{position:absolute;top:max(18px,env(safe-area-inset-top));inset-inline-end:18px;z-index:2;min-height:40px;padding:9px 12px;border:1px solid #293D43;border-radius:12px;background:#141E26;color:#B5C3C5;font-size:12px}
+.merchant-auth-screen .access-icon{width:48px;height:48px;margin:0 0 18px;border-radius:14px;background:#0E171E;color:#20E0AE;border:1px solid #293D43;font-size:22px}
+.merchant-auth-screen .welcome-kicker{display:inline-flex;margin:0 0 10px;padding:5px 10px;border:1px solid #28574f;border-radius:999px;background:#12352f;color:#86f2ce;font-size:10px}
+.merchant-auth-screen .access-card h1{margin:0 0 8px;color:#F1F8F6;font-size:clamp(23px,6vw,30px);line-height:1.35}
+.merchant-auth-screen .access-card>p{margin:0 0 18px;color:#B5C3C5;font-size:12px;line-height:1.8}
+.merchant-auth-screen .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin:16px 0}
+.merchant-auth-screen .form-grid .field.full{grid-column:1/-1}
+.merchant-auth-screen .field{margin:0 0 14px}.merchant-auth-screen .form-grid .field{margin:0}
+.merchant-auth-screen .field label{display:block;margin:0 0 7px;color:#D5E0DF;font-size:12px;line-height:1.4}
+.merchant-auth-screen .field input,.merchant-auth-screen .field select,.merchant-auth-screen .field textarea{width:100%;min-height:50px;box-sizing:border-box;border:1px solid #293D43;border-radius:12px;background:#0E171E!important;color:#F1F8F6!important;padding:12px 13px;font-size:13px;outline:none}
+.merchant-auth-screen .field textarea{min-height:92px;resize:vertical}.merchant-auth-screen .field input::placeholder,.merchant-auth-screen .field textarea::placeholder{color:#7F9499}
+.merchant-auth-screen .field input:focus,.merchant-auth-screen .field select:focus,.merchant-auth-screen .field textarea:focus{border-color:#20E0AE;box-shadow:0 0 0 3px #20e0ae1f}
+.merchant-auth-screen .wide-button{width:100%;min-height:50px;margin:12px 0 0;border-radius:12px;font-size:13px;font-weight:800}.merchant-auth-screen .primary-button{background:#20E0AE!important;border-color:#20E0AE!important;color:#082B23!important;box-shadow:0 10px 24px #20e0ae2e}
+.merchant-auth-screen .outline-button{background:#101d24!important;border:1px solid #38525a;color:#B5C3C5}.merchant-auth-screen .text-link{display:block;margin:16px auto 0;border:0;background:transparent;color:#86F2CE;font-size:12px;text-align:center}
+.merchant-auth-screen .access-note,.merchant-auth-screen .field-hint{display:block;margin:12px 0 0;color:#B5C3C5;font-size:10px;line-height:1.7}.merchant-auth-screen [data-auth-notice]{margin:12px 0;padding:10px 12px;border:1px solid #6b3d47;border-radius:10px;background:#321c24;color:#ffb5bd;font-size:11px}
+.merchant-auth-screen .manual-coords{display:grid;grid-template-columns:1fr 1fr;gap:10px}.merchant-auth-screen .store-cover-preview{width:100%;height:150px;margin-top:8px;object-fit:cover;border-radius:12px;border:1px solid #293D43}
+.merchant-auth-screen .otp-demo{background:#102a26;border:1px dashed #368d75;color:#B5C3C5}.merchant-auth-screen .approval-summary{margin:16px 0;padding:14px;border:1px solid #293D43;border-radius:14px;background:#0E171E;display:grid;gap:5px;color:#B5C3C5}.merchant-auth-screen .approval-summary strong{color:#F1F8F6}
+@media(max-width:640px){.merchant-auth-screen{padding-inline:12px;padding-top:max(70px,calc(env(safe-area-inset-top) + 54px))}.merchant-auth-screen>.access-card{padding:22px 16px 20px;border-radius:18px}.merchant-auth-screen .form-grid{grid-template-columns:1fr;gap:14px;margin:14px 0}.merchant-auth-screen .form-grid .field.full{grid-column:auto}.merchant-auth-screen .back-link{inset-inline-end:12px}.merchant-auth-screen .manual-coords{grid-template-columns:1fr}}
