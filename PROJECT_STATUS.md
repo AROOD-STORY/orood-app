@@ -151,3 +151,21 @@ ode --check passed for uild-src/app.js, uild-src/auth-enhancements.js, and ui
 ### External configuration still required
 - Supabase Auth must allow https://arood-story.github.io/orood-app/admin-95.html as a redirect URL. Add the local development callback used for testing if needed. Google OAuth provider settings must continue to use the Supabase project callback.
 - No live Supabase settings, database records, firewall settings, or PWA launcher icons were changed.
+
+## Current revision: unified theme and customer experience
+- Added shared light and dark theme tokens for surfaces, inputs, borders, text, icons, buttons, navigation, and mobile spacing.
+- Preserved the approved splash and welcome layouts and transparent logo asset.
+- Redesigned the customer account with SVG avatars, local photo upload, profile fields, saved location summary, coordinate-aware preview, map editing, and local persistence.
+- Kept one horizontal customer category row and connected Offers in the four-section bottom navigation.
+- Applied shared surface styling while preserving merchant gateway and product management behavior.
+- Updated the standalone admin OAuth callback to return to admin-95.html while preserving independent authorization checks.
+
+### Verification
+- Node syntax checks passed for app.js, auth-enhancements.js, and public/admin-95.js.
+- Vite production build passed and generated dist/404.html.
+- git diff --check passed.
+- Vite remains available at http://172.20.1.18:4175/orood-app/.
+
+### External configuration still required
+- Supabase Auth must allow https://arood-story.github.io/orood-app/admin-95.html as a redirect URL. Add the local development callback used for testing if needed. Google OAuth provider settings must continue to use the Supabase project callback.
+- No live Supabase settings, database records, firewall settings, or PWA launcher icons were changed.
