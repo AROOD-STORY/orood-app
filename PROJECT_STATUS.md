@@ -132,3 +132,22 @@
 - node --check app.js وnode --check auth-enhancements.js وnode --check scripts/create-pages-404.mjs مرّت.
 - نجح بناء Vite المحلي وإنشاء dist/404.html.
 - لم يتغير Supabase أو OAuth أو RLS ولم يُنفذ push.
+
+## Current revision � unified theme and customer experience
+- Added shared light and dark theme tokens for application surfaces, inputs, borders, text, icons, buttons, navigation, and mobile spacing.
+- Kept the approved splash and welcome layouts and the transparent logo asset.
+- Reworked the customer account screen with selectable SVG avatars, optional local photo upload, profile fields, saved location summary, coordinate-aware preview, map editing, and local persistence.
+- Consolidated customer categories into one horizontal row and connected Offers in the four-section bottom navigation.
+- Kept merchant product, image, quantity, store hours, and gateway behavior intact while applying shared surface styling.
+- Updated the standalone admin OAuth callback to return to dmin-95.html and preserve independent authorization checks.
+
+### Verification
+- 
+ode --check passed for uild-src/app.js, uild-src/auth-enhancements.js, and uild-src/public/admin-95.js using the existing local Node runtime.
+- ite build passed and generated uild-src/dist/404.html.
+- git diff --check passed.
+- Vite remains available at http://172.20.1.18:4175/orood-app/.
+
+### External configuration still required
+- Supabase Auth must allow https://arood-story.github.io/orood-app/admin-95.html as a redirect URL. Add the local development callback used for testing if needed. Google OAuth provider settings must continue to use the Supabase project callback.
+- No live Supabase settings, database records, firewall settings, or PWA launcher icons were changed.
