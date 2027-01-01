@@ -8,6 +8,7 @@ import {
 import logoUrl from './logo-transparent.png';
 import { registerPlugin } from '@capacitor/core';
 import { locations, locationOptions, findDistrict, distanceKm } from './locations.js';
+const splashLogoUrl = logoUrl;
 
 const NativeNotificationPermission=registerPlugin('NotificationPermission');
 
@@ -289,12 +290,14 @@ export async function installEnhancements(ui) {
     if (!shell) return;
     shell.dataset.orApp = 'true';
     shell.dataset.look = localStorage.getItem('oroud-theme') === 'dark' ? 'dark' : 'light';
-    shell.style.setProperty('--coast', "url('./coast-night.png')");
+    shell.style.setProperty('--coast', 'url(./coast.png)');
     const map = {splash:'entry',welcome:'entry','customer-profile':'profile','customer-account':'profile',customer:'home',merchant:'merchant','merchant-entry':'merchant','merchant-login':'merchant','merchant-signup':'merchant','merchant-otp':'merchant','merchant-pending':'merchant','merchant-rejected':'merchant','merchant-locked':'merchant',admin:'admin','admin-login':'admin'};
     const root = document.querySelector('#appView > :first-child');
     if (!root) return;
     root.dataset.orScreen = map[state.view] || 'entry';
     root.hidden = false;
+    document.querySelectorAll('#appView > :not(:first-child)').forEach(el => el.remove());
+    document.querySelectorAll('.mobile-nav').forEach(el => { el.hidden = state.view !== 'customer'; });
     root.querySelectorAll('.welcome-logo,.topbar-logo').forEach(el => { el.dataset.orLogo = 'true'; });
     root.querySelectorAll('.welcome-visual,.merchant-3d').forEach(el => { el.dataset.orArt = 'true'; });
     root.querySelectorAll('.role-cards,.merchant-modal').forEach(el => { el.dataset.orActions = 'true'; });
@@ -335,8 +338,7 @@ export async function installEnhancements(ui) {
   ui.setRenderWelcome(function securedWelcome() {
     const old = ui.renderWelcomeBase;
     old();
-    const brand = app.querySelector('.welcome-brand');
-    if (brand) brand.innerHTML = `<img class="welcome-logo" src="${logoUrl}" alt="عروض" />`;
+    app.querySelectorAll('.welcome-logo').forEach(image => { image.src = logoUrl; });
     app.querySelector('[data-view="admin"]')?.remove();
   });
   ui.setRenderMerchantLogin(renderMerchantLogin);
@@ -414,7 +416,7 @@ export async function installEnhancements(ui) {
     nav.innerHTML = links.map(([icon,label,action]) => `<button class="${current===action?'active':''}" aria-current="${current===action?'page':'false'}" data-customer-nav="${action}"><b>${icon}</b>${label}</button>`).join('');
   }
 
-  function renderSplash(){app.innerHTML=`<section class="splash-screen" aria-label="عروض"><div class="splash-glow"></div><img class="splash-logo" src="${logoUrl}" alt="شعار عروض"/></section>`;setTimeout(()=>{sessionStorage.setItem('oroud-splash-shown','1');if(state.view==='splash'){state.view=splashNextView;ui.render();}},2200);}
+  function renderSplash(){app.innerHTML=`<section class="splash-screen" aria-label="جارٍ تحميل التطبيق"><img class="splash-logo" src="${splashLogoUrl}" alt="شعار عروض"/><span class="splash-loader" role="status" aria-label="جارٍ التحميل"></span></section>`;clearTimeout(renderSplash.timer);renderSplash.timer=setTimeout(()=>{sessionStorage.setItem('oroud-splash-shown','1');if(state.view==='splash'){state.view=splashNextView;ui.render();}},1400);}
 
 
   function storeCard(store) {
