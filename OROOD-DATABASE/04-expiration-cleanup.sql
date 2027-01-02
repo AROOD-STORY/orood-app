@@ -1,0 +1,3 @@
+﻿-- Prepared only
+-- Dry run: select * from public.cleanup_expired_offers(true);
+-- Schedule via Supabase Cron every 15 minutes after review.
