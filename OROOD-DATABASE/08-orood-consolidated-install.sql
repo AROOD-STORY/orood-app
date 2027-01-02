@@ -15,7 +15,22 @@ begin
      or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='store_id' and udt_name='text') then
     raise exception 'OROOD preflight failed: expected text store/offer keys and UUID merchant_id';
   end if;
-  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='expires_at' and udt_name='timestamptz') then
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='name' and udt_name='text')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='owner_name' and udt_name='text')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='phone' and udt_name='text')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='category' and udt_name='text')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='category_name' and udt_name='text')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='address_text' and udt_name='text')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='open_time' and udt_name='time')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='close_time' and udt_name='time')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='is_open' and udt_name='bool')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='approval_status' and udt_name='text') then
+    raise exception 'OROOD preflight failed: required merchant columns are missing';
+  end if;
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='image' and udt_name='text')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='is_active' and udt_name='bool')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='quantity_available' and udt_name='int4')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='expires_at' and udt_name='timestamptz') then
     raise exception 'OROOD preflight failed: offers.expires_at must be timestamptz';
   end if;
 end $$;
@@ -56,9 +71,10 @@ begin
     end if;
   end if;
   update public.stores set
-    name=trim(p->>'name'), address_text=trim(p->>'area'), category_name=trim(p->>'category'),
+    name=trim(p->>'name'), address_text=trim(p->>'area'), category=trim(p->>'category'), category_name=trim(p->>'category'),
     description=p->>'description', phone_or_whatsapp=p->>'phone', phone=p->>'phone',
     owner_name=p->>'ownerName', whatsapp_number=p->>'whatsapp',
+    logo=case when p ? 'logoUrl' then nullif(p->>'logoUrl','') else logo end,
     logo_url=case when p ? 'logoUrl' then nullif(p->>'logoUrl','') else logo_url end,
     cover_image=case when p ? 'coverImage' then nullif(p->>'coverImage','') else cover_image end,
     latitude=case when p ? 'latitude' then nullif(p->>'latitude','null')::double precision else latitude end,
@@ -98,6 +114,7 @@ returns table(offer_id text, image_path text, would_deactivate boolean)
 language plpgsql security definer set search_path=''
 as $$
 begin
+  if not public.is_admin() then raise exception 'Admin access required'; end if;
   if p_dry_run is not true then raise exception 'Cleanup mutation requires trusted server execution'; end if;
   return query select o.id,o.image,true from public.offers o
     where o.expires_at is not null and o.expires_at <= now() and o.is_active=true;

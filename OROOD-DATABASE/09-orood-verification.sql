@@ -6,8 +6,16 @@ select jsonb_build_object(
     'owner_name', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='owner_name' and udt_name='text'),
     'whatsapp_number', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='whatsapp_number' and udt_name='text'),
     'logo_url', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='logo_url' and udt_name='text'),
+    'logo', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='logo' and udt_name='text'),
+    'phone', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='phone' and udt_name='text'),
+    'category', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='category' and udt_name='text'),
     'orood_schedule_v1', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='orood_schedule_v1' and udt_name='jsonb'),
     'image_limit_default_50', exists(select 1 from information_schema.columns where table_schema='public' and table_name='stores' and column_name='active_product_image_limit' and column_default like '%50%')
+  ),
+  'offer_fields', jsonb_build_object(
+    'image', exists(select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='image' and udt_name='text'),
+    'quantity_available', exists(select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='quantity_available' and udt_name='int4'),
+    'expires_at', exists(select 1 from information_schema.columns where table_schema='public' and table_name='offers' and column_name='expires_at' and udt_name='timestamptz')
   ),
   'quota_trigger', exists(select 1 from pg_trigger where tgrelid='public.offers'::regclass and tgname='orood_offer_quota_v1' and not tgisinternal),
   'text_ids', jsonb_build_object(
