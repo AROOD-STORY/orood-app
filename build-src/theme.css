@@ -268,3 +268,28 @@ html,body,#app,.app-shell,.main-content,.view-content{min-height:100%;min-height
 .leaflet-tile-container,.leaflet-pane,.leaflet-marker-icon,.leaflet-marker-shadow{position:absolute;left:0;top:0;}
 .leaflet-tile-container img{display:block;width:256px!important;height:256px!important;}
 .map-canvas{direction:ltr;position:relative;display:block;width:100%;height:min(58dvh,420px);min-height:280px;overflow:hidden;border-radius:18px;}
+
+/* Store editor only. Keep Leaflet controls outside form-field selectors. */
+#modalRoot .modal:has(#orood-editor){display:flex;flex-direction:column;max-height:92dvh;overflow:hidden}
+#modalRoot .modal-content:has(#orood-editor){overflow:auto;min-height:0;overscroll-behavior:contain}
+#modalRoot .modal:has(#orood-editor) :is(.modal-head,.modal-actions){flex-shrink:0}
+#orood-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;text-align:right;color:#e7f7f1}
+#orood-editor h3{margin:6px 0 0;font-size:1rem;color:#6ce0b7}
+#orood-editor label{display:grid;gap:6px;font-size:.87rem;min-width:0}
+#orood-editor :is(input:not([type=checkbox]),textarea,select,button){font:inherit;color:inherit;background:#101e23;border:1px solid #36514e;border-radius:12px;padding:10px;min-height:44px;width:100%;min-width:0;box-sizing:border-box}
+#orood-editor button{color:#82ecc6;cursor:pointer}
+#orood-editor :focus-visible{outline:2px solid #37deb0}
+#orood-editor textarea{min-height:90px;resize:vertical}
+#orood-editor fieldset{display:flex;flex-wrap:wrap;gap:8px;border:1px solid #36514e;border-radius:12px;min-width:0}
+#orood-editor fieldset label{display:flex;align-items:center;min-height:40px;padding:0 5px}
+#orood-editor [type=checkbox]{accent-color:#37deb0;width:19px;height:19px}
+#orood-editor .ms-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:10px}
+#orood-editor :is(.ms-media,.ms-location){display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+#orood-editor .ms-media img:not([hidden]){height:100px;width:100%;object-fit:contain;border-radius:12px}
+#orood-editor .ms-media button,#orood-editor [role=alert]{color:#ffafa7}
+#orood-editor :is([hidden],output:empty,#ms-dates:empty){display:none!important}
+#orood-editor #ms-map{height:245px;min-height:0}
+#orood-editor #ms-point{text-align:center;direction:ltr}
+.account-page [data-avatar-preview]{overflow:hidden;position:relative;isolation:isolate;aspect-ratio:1;border-radius:50%}
+.account-page [data-avatar-preview]>img{position:static!important;display:block;object-fit:cover;width:100%!important;height:100%!important}
+.account-page [data-remove-photo]{display:block;margin:8px auto;color:#ffc4bf;font-size:.85rem}

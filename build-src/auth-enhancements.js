@@ -1,3 +1,5 @@
+import {mediaId} from './media-id.js';
+import {editMerchant, isTrading} from './merchant-editor.js';
 import {
   isSupabaseConfigured, createSupabaseClient, oauthRedirectUrl, registerMerchant, verifySignupOtp,
   submitStoreApplication, signIn, signOut, currentProfile, isCurrentUserAdmin, merchantStore,
@@ -80,9 +82,12 @@ export async function installEnhancements(ui) {
     area: row.address_text || row.area || '', description: row.description || '',
     coverImage: row.cover_image || row.coverImage || '',
     latitude: row.latitude, longitude: row.longitude, phone: row.phone_or_whatsapp || row.phone || '',
+    hasSettingsV1: Object.hasOwn(row,'orood_schedule_v1'),
+    workingDays: row.orood_schedule_v1?.days ?? null, holidays:row.orood_schedule_v1?.holidays || '',
+    ownerName:row.owner_name||'', whatsapp:row.whatsapp_number||'',
     openTime: String(row.open_time || '08:00').slice(0,5), closeTime: String(row.close_time || '23:00').slice(0,5),
     approvalStatus: row.approval_status || 'approved', isActive: row.is_active !== false, activatedAt: row.activated_at||row.approved_at||'', km: Number(row.km || 0), rating: Number(row.rating || 0),
-    isOpen: Boolean(row.is_open), color: '#123b32', logo: '', logoUrl: row.logo_url || row.logo || row.store_logo || '', offers: 0,
+    isOpen: Boolean(row.is_open), color: '#123b32', logo: '', logoUrl: row.logo_url ?? (row.logo || row.store_logo || ''), offers: 0,
     hours: hoursText(row.open_time || '08:00', row.close_time || '23:00')
   });
   const asOffer = row => !row || typeof row !== 'object' ? null : ({
@@ -162,14 +167,7 @@ export async function installEnhancements(ui) {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = '#090F15';
   }
-  function isOpenNow(store) {
-    if (!store?.isOpen) return false;
-    const open = String(store.openTime || '08:00').slice(0,5), close = String(store.closeTime || '23:00').slice(0,5);
-    if (open === close) return true;
-    const time = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Aden', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).format(new Date());
-    const currentlyOpen = open < close ? time >= open && time < close : time >= open || time < close;
-    return currentlyOpen;
-  }
+  const isOpenNow = isTrading;
   const syncStoreOfferCount = storeId => {
     const store = getStore(storeId);
     if (store) store.offers = offers.filter(o => String(o.storeId) === String(storeId) && o.active && o.qty > 0 && !expired(o)).length;
@@ -367,8 +365,36 @@ export async function installEnhancements(ui) {
     const avatarSet = ['sun','leaf','star','wave','shop'];
     const avatars = avatarSet.map((name, index) => '<button type="button" data-avatar="' + name + '" aria-label="صورة رمزية ' + (index + 1) + '"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="hsl(' + (145 + index * 34) + ' 55% 42%)"/><path d="' + (index % 2 ? 'M13 29c5-9 17-12 23-3-5 8-14 11-23 3Z' : 'M17 31c0-10 5-16 7-16s7 6 7 16c-5 3-9 3-14 0Z') + '" fill="white" opacity=".92"/></svg></button>').join('');
     const avatarMarkup = profile.photo ? '<img src="' + escapeHtml(profile.photo) + '" alt="الصورة الشخصية"/>' : '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="var(--primary)"/><path d="M15 35c2-8 16-8 18 0" fill="none" stroke="var(--primary-contrast)" stroke-width="3"/><circle cx="24" cy="19" r="6" fill="var(--primary-contrast)"/></svg>';
-    app.innerHTML = '<section class="account-page"><div class="account-page-head"><button class="back-link" data-customer-nav="home">← الرئيسية</button><h1>حسابي</h1></div><section class="account-profile-card"><div class="profile-avatar" data-avatar-preview>' + avatarMarkup + '</div><label class="outline-button avatar-upload" for="customerPhoto">إضافة صورة شخصية</label><input id="customerPhoto" type="file" accept="image/*" hidden/><div class="avatar-options" aria-label="اختيار صورة رمزية">' + avatars + '</div><form id="customerAccountForm"><div class="form-grid"><div class="field full"><label>الاسم</label><input name="name" maxlength="60" value="' + escapeHtml(profile.name || '') + '" placeholder="اسمك"/></div><div class="field"><label>رقم الهاتف (اختياري)</label><input name="phone" inputmode="tel" value="' + escapeHtml(profile.phone || '') + '" placeholder="رقم التواصل"/></div><div class="field"><label>العمر (اختياري)</label><input name="age" type="number" min="10" max="100" value="' + escapeHtml(profile.age || '') + '" placeholder="العمر"/></div><div class="field full"><label>وصف العنوان</label><textarea name="address" rows="2" placeholder="الحي أو معلم قريب">' + escapeHtml(profile.address || '') + '</textarea></div></div><div class="account-location-card"><div><strong>الموقع المحفوظ</strong><small>' + escapeHtml(locationLabel) + '</small></div><button type="button" class="outline-button" data-open-map>تعديل الموقع</button></div><div class="account-map-preview ' + (point ? 'has-coordinates' : '') + '">' + (point ? '<span>موقع محفوظ · ' + Number(point.lat).toFixed(4) + ', ' + Number(point.lng).toFixed(4) + '</span>' : '<span>أضف موقعاً لحساب المسافة وعرض المتاجر القريبة</span>') + '</div><button class="primary-button wide-button" type="submit">حفظ التغييرات</button></form></section><div class="account-shortcuts"><button class="shortcut-card" data-customer-nav="favorites"><b>♡</b><span>المفضلة<small>المتاجر والمنتجات المحفوظة</small></span></button><button class="shortcut-card" data-open-notifications><b>♧</b><span>الإشعارات<small>آخر التنبيهات</small></span></button><button class="shortcut-card" data-view="merchant-entry"><b>▤</b><span>دخول التاجر<small>إدارة المتجر والعروض</small></span></button><button class="shortcut-card danger" data-clear-visitor><b>⌫</b><span>حذف البيانات المحلية<small>إزالة بيانات الزائر من هذا الجهاز</small></span></button></div></section>';
-    app.querySelector('#customerPhoto')?.addEventListener('change', event => { const file = event.target.files?.[0]; if (!file) return; if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) { showToast('اختر صورة صالحة بحجم أقل من 5 ميجابايت.'); event.target.value=''; return; } const reader = new FileReader(); reader.onerror=()=>showToast('تعذر قراءة الصورة. اختر ملفاً آخر.'); reader.onload = () => { const value=String(reader.result||''); if(!value.startsWith('data:image/')){showToast('صيغة الصورة غير مدعومة.');return;} customerProfile = {...(customerProfile || {}), photo:value, avatar:''}; localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile)); const preview = app.querySelector('[data-avatar-preview]'); if (preview) preview.innerHTML = '<img src="' + escapeHtml(value) + '" alt="الصورة الشخصية"/>'; }; reader.readAsDataURL(file); });
+    app.innerHTML = '<section class="account-page"><div class="account-page-head"><h1>حسابي</h1></div><section class="account-profile-card"><div class="profile-avatar" data-avatar-preview>' + avatarMarkup + '</div><label class="outline-button avatar-upload" for="customerPhoto">إضافة صورة شخصية</label><button type="button" class="outline-button" data-remove-photo>إزالة الصورة</button><input id="customerPhoto" type="file" accept="image/*" hidden/><div class="avatar-options" aria-label="اختيار صورة رمزية">' + avatars + '</div><form id="customerAccountForm"><div class="form-grid"><div class="field full"><label>الاسم</label><input name="name" maxlength="60" value="' + escapeHtml(profile.name || '') + '" placeholder="اسمك"/></div><div class="field"><label>رقم الهاتف (اختياري)</label><input name="phone" inputmode="tel" value="' + escapeHtml(profile.phone || '') + '" placeholder="رقم التواصل"/></div><div class="field"><label>العمر (اختياري)</label><input name="age" type="number" min="10" max="100" value="' + escapeHtml(profile.age || '') + '" placeholder="العمر"/></div><div class="field full"><label>وصف العنوان</label><textarea name="address" rows="2" placeholder="الحي أو معلم قريب">' + escapeHtml(profile.address || '') + '</textarea></div></div><div class="account-location-card"><div><strong>الموقع المحفوظ</strong><small>' + escapeHtml(locationLabel) + '</small></div><button type="button" class="outline-button" data-open-map>تعديل الموقع</button></div><div class="account-map-preview ' + (point ? 'has-coordinates' : '') + '">' + (point ? '<span>موقع محفوظ · ' + Number(point.lat).toFixed(4) + ', ' + Number(point.lng).toFixed(4) + '</span>' : '<span>أضف موقعاً لحساب المسافة وعرض المتاجر القريبة</span>') + '</div><button class="primary-button wide-button" type="submit">حفظ التغييرات</button></form></section><div class="account-shortcuts"><button class="shortcut-card" data-customer-nav="favorites"><b>♡</b><span>المفضلة<small>المتاجر والمنتجات المحفوظة</small></span></button><button class="shortcut-card" data-open-notifications><b>♧</b><span>الإشعارات<small>آخر التنبيهات</small></span></button><button class="shortcut-card" data-view="merchant-entry"><b>▤</b><span>دخول التاجر<small>إدارة المتجر والعروض</small></span></button><button class="shortcut-card danger" data-clear-visitor><b>⌫</b><span>حذف البيانات المحلية<small>إزالة بيانات الزائر من هذا الجهاز</small></span></button></div></section>';
+    const preview=app.querySelector('[data-avatar-preview]');
+    const photoInput=app.querySelector('#customerPhoto');
+    const initialAvatar=preview.querySelector('svg')?.outerHTML || '<span>✦</span>';
+    const showAvatar=id=>{
+      const symbol=Array.from(app.querySelectorAll('[data-avatar]')).find(b=>b.dataset.avatar===id);
+      preview.innerHTML=symbol?.innerHTML||initialAvatar;
+    };
+    if(!profile.photo)showAvatar(profile.avatar);
+    let generation=0;
+    function setPicture(photo,avatar){
+      const next={...(customerProfile||{}),photo,avatar};
+      try{localStorage.setItem('orood_customer_profile',JSON.stringify(next))}
+      catch{showToast('مساحة الجهاز غير كافية لحفظ الصورة.');return}
+      customerProfile=next;
+      if(photo){const img=new Image();img.alt='الصورة الشخصية';img.src=photo;preview.replaceChildren(img)}
+      else showAvatar(avatar);
+    }
+    app.querySelectorAll('[data-avatar],[data-remove-photo]').forEach(b=>b.onclick=()=>{
+      generation++;photoInput.value='';setPicture('',b.dataset.avatar||'');
+    });
+    photoInput.onchange=async()=>{
+      const file=photoInput.files?.[0];if(!file)return;
+      const n=++generation;
+      if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>5242880){
+        showToast('اختر صورة PNG أو JPEG أو WebP حتى 5 ميجابايت.');return;
+      }
+      try{const {dataUrl}=await compressImageFile(file);if(preview.isConnected&&n===generation)setPicture(dataUrl,'')}
+      catch{showToast('تعذر تجهيز الصورة. اختر صورة أصغر.')}
+    };
   }
   function openMapPicker(){
     window.__pendingMapPoint=currentPosition?{lat:currentPosition.lat,lng:currentPosition.lng}:null;
@@ -377,12 +403,18 @@ export async function installEnhancements(ui) {
   }
   function initSharedMap(container,point){
     if(!container)return;
-    if(window.__sharedMap){try{window.__sharedMap.remove();}catch{} window.__sharedMap=null;window.__sharedMarker=null;}
+    if(window.__sharedMap){try{window.__sharedMap.__oroodResizeObserver?.disconnect();window.__sharedMap.remove();}catch{} window.__sharedMap=null;window.__sharedMarker=null;}
     const lat=Number(point?.lat)||14.5400,lng=Number(point?.lng)||49.1300;
     if(!window.L){container.innerHTML='<span>تعذر تحميل الخريطة. استخدم GPS أو وصف العنوان يدوياً.</span>';return;}
     container.setAttribute('dir','ltr');
     const map=window.L.map(container,{zoomControl:true,attributionControl:true,preferCanvas:false}).setView([lat,lng],13);window.__sharedMap=map;
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19,updateWhenIdle:true,keepBuffer:2}).addTo(map);
+    const disposal=new MutationObserver(()=>{
+      if(container.isConnected)return;
+      disposal.disconnect();
+      if(window.__sharedMap===map){map.__oroodResizeObserver?.disconnect();map.remove();window.__sharedMap=null;window.__sharedMarker=null;}
+    });
+    disposal.observe(document.querySelector('#modalRoot'),{childList:true,subtree:true});
     const marker=window.L.marker([lat,lng],{draggable:true}).addTo(map);window.__sharedMarker=marker;
     const update=pos=>{const p={lat:Number(pos.lat),lng:Number(pos.lng)};window.__pendingMapPoint=p;marker.setLatLng([p.lat,p.lng]);};
     map.on('click',event=>update(event.latlng));marker.on('dragend',()=>update(marker.getLatLng()));
@@ -648,7 +680,7 @@ export async function installEnhancements(ui) {
     if(!realAuth)throw new Error('رفع الصور يتطلب اتصال Supabase.');
     const compressed=await compressImageFile(file);
     const scope=storeId||`admin-${auth.user?.id||'portal'}`;
-    const path=`stores/${scope}/${folder}/${crypto.randomUUID()}.webp`;
+    const path=`stores/${scope}/${folder}/${mediaId()}.webp`;
     const {data,error}=await uploadMedia(compressed.file,path);
     if(error)throw new Error(`تعذّر رفع الصورة إلى orood-media: ${error.message}`);
     return data.publicUrl;
@@ -662,9 +694,9 @@ export async function installEnhancements(ui) {
   function renderAccountMenu() {
 
     let content;
-    if (auth.role === 'merchant') content = `${themeControl}<p class="table-muted">${escapeHtml(auth.profile?.name || 'حساب التاجر')}</p><button type="button" class="outline-button wide-button" id="setupMerchantPin">🔒 قفل لوحة المتجر برمز PIN</button><button class="role-card" data-view="merchant"><span class="role-icon">▤</span><span><strong>لوحة المتجر</strong><small>المنتجات والعروض</small></span></button><button class="role-card" data-view="customer"><span class="role-icon">⌕</span><span><strong>وضع الزبون</strong><small>العودة لتصفح العروض</small></span></button><button class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>`;
+    if (auth.role === 'merchant') content = `<p class="table-muted">${escapeHtml(auth.profile?.name || 'حساب التاجر')}</p><button type="button" class="outline-button wide-button" id="setupMerchantPin">🔒 قفل لوحة المتجر برمز PIN</button><button class="role-card" data-view="merchant"><span class="role-icon">▤</span><span><strong>لوحة المتجر</strong><small>المنتجات والعروض</small></span></button><button class="role-card" data-view="customer"><span class="role-icon">⌕</span><span><strong>وضع الزبون</strong><small>العودة لتصفح العروض</small></span></button><button class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>`;
     else if (auth.role === 'admin') content = `<p class="table-muted">مدير النظام</p><button class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>`;
-    else content = `${themeControl}<p class="table-muted">تصفح العروض متاح للجميع.</p><button class="role-card" data-view="merchant-entry"><span class="role-icon">▤</span><span><strong>بوابة التجار</strong><small>تسجيل دخول أو إنشاء ملف متجر</small></span></button>${persistedUserRole==='customer'?'<button type="button" class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>':''}`;
+    else content = `<p class="table-muted">تصفح العروض متاح للجميع.</p><button class="role-card" data-view="merchant-entry"><span class="role-icon">▤</span><span><strong>بوابة التجار</strong><small>تسجيل دخول أو إنشاء ملف متجر</small></span></button>${persistedUserRole==='customer'?'<button type="button" class="outline-button wide-button" data-action="logout">تسجيل الخروج</button>':''}`;
     const supportUrl=supportWaUrl();content+=`<section class="support-card"><strong>خدمة العملاء والدعم الفني</strong><a class="primary-button wide-button" href="${supportUrl}?text=${encodeURIComponent('مرحباً، أريد الاستفسار من تطبيق عروض')}" target="_blank" rel="noopener">تواصل مع خدمة العملاء عبر واتساب</a><button type="button" class="outline-button wide-button" data-open-notifications>الإشعارات</button>${auth.role==='customer'||!auth.role?'<button type="button" class="outline-button wide-button" data-open-location>تغيير المنطقة والحي</button>':''}</section>`;
     openModal('حسابي', `<div class="account-options">${content}</div>`, () => true);
     applyTheme('dark', false);
@@ -672,7 +704,7 @@ export async function installEnhancements(ui) {
   function notificationAudienceVisible(item){const view=state.view,role=auth.role||'customer',storeId=String(auth.storeId||state.merchantStoreId||'');if(item.audience==='all')return true;if(view==='merchant'||role==='merchant')return item.audience==='merchant'&&(!item.storeId||String(item.storeId)===storeId);return item.audience==='customer';}
   function visibleNotices(){return inbox.filter(notificationAudienceVisible);}
   function showNoticeAlert(item){showToast(`${item.title}: ${item.message}`);try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){const context=new Audio(),osc=context.createOscillator(),gain=context.createGain();osc.frequency.value=880;gain.gain.value=.045;osc.connect(gain);gain.connect(context.destination);osc.start();osc.stop(context.currentTime+.12);osc.onended=()=>context.close();}}catch{}}
-  async function publishNotice(audience,title,message,storeId=''){if(!realAuth||auth.demo||!auth.user)throw new Error('تعذّر إرسال الإشعار دون اتصال Supabase وجلسة صالحة.');const client=await createSupabaseClient();const {data,error}=await client.from('notifications').insert({id:`notification_${crypto.randomUUID().replaceAll('-','')}`,audience,target_type:audience==='all'?'all':audience,store_id:storeId||null,title,body:message}).select('id,created_at').single();if(error)throw error;const local=notify(audience,title,message,storeId,data.id);local.createdAt=data.created_at;inbox.unshift(local);showNoticeAlert(local);}
+  async function publishNotice(audience,title,message,storeId=''){if(!realAuth||auth.demo||!auth.user)throw new Error('تعذّر إرسال الإشعار دون اتصال Supabase وجلسة صالحة.');const client=await createSupabaseClient();const {data,error}=await client.from('notifications').insert({id:`notification_${mediaId().replaceAll('-','')}`,audience,target_type:audience==='all'?'all':audience,store_id:storeId||null,title,body:message}).select('id,created_at').single();if(error)throw error;const local=notify(audience,title,message,storeId,data.id);local.createdAt=data.created_at;inbox.unshift(local);showNoticeAlert(local);}
   async function openNotifications(){if(auth.role==='admin'){openModal('طلبات المتاجر الجديدة',pendingApplications.map(s=>'<article class="application-row"><strong>'+escapeHtml(s.name)+'</strong><small>'+escapeHtml(s.email||'')+' · '+escapeHtml(s.area||'')+'</small></article>').join('')||'<div class="empty-state">لا توجد طلبات معلقة.</div>',()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');return;}let items=[];if(realAuth){const client=await createSupabaseClient(),{data,error}=await client.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;const role=auth.role||'customer',storeId=String(auth.storeId||'');items=(data||[]).filter(row=>row.audience==='all'||(role==='customer'&&row.audience==='customer')||(role==='merchant'&&row.audience==='merchant'&&String(row.store_id||'')===storeId)).map(row=>({id:row.id,audience:row.audience,storeId:row.store_id||'',title:row.title,message:row.body||row.message||'',createdAt:row.created_at,read:false}));try{const {data:reads,error:readError}=await client.from('notification_reads').select('notification_id').eq('user_id',auth.user.id);if(readError)throw readError;const readSet=new Set((reads||[]).map(r=>String(r.notification_id)));items.forEach(item=>item.read=readSet.has(String(item.id)));}catch(error){console.warn('Could not load notification read state:',error);}}else{items=inbox.filter(notificationAudienceVisible).map(item=>({...item}));}openModal('الإشعارات',items.length?items.map(item=>'<article class="notice-row '+(item.read?'read':'unread')+'"><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.message)+'</p><small>'+new Date(item.createdAt).toLocaleString('ar-YE')+'</small></article>').join(''):'<div class="empty-state">لا توجد إشعارات جديدة.</div>',()=>true);document.querySelector('#modalRoot .modal-actions')?.setAttribute('hidden','');if(realAuth&&auth.user){for(const item of items.filter(x=>!x.read)){const result=await markNotificationRead(item.id);if(result?.error)console.warn('Could not mark notification read:',result.error);}items.forEach(item=>item.read=true);}}
 
   function supportWaUrl(){return 'https://wa.me/967781858622';}
@@ -727,7 +759,7 @@ export async function installEnhancements(ui) {
   }
 
   function onInput(event) {
-    if(event.target.id==='merchantOfferSearch'){const q=event.target.value.toLocaleLowerCase('ar');document.querySelectorAll('.merchant-offer-table tbody tr').forEach(row=>row.hidden=q&&!row.dataset.search.includes(q));return;}
+    if(event.target.id==='merchantOfferSearch'){filterMerchantOffers();return;}
     if(event.target.id==='homeSearch'){renderHomeSearchResults(event.target.value);return;}
     if(event.target.id==='globalSearchInput') renderGlobalSearchResults(event.target.value);
     if(event.target.id==='customerDistrictSearch') fillDistrictSelect(document.querySelector('#customerDistrict'),document.querySelector('#customerRegion')?.value||locations[0].id,event.target.value);
@@ -736,19 +768,35 @@ export async function installEnhancements(ui) {
     if(['bannerOldPrice','bannerNewPrice'].includes(event.target.name)){const form=event.target.closest('.modal-content'),old=Number(form.querySelector('[name="bannerOldPrice"]')?.value),price=Number(form.querySelector('[name="bannerNewPrice"]')?.value),output=form.querySelector('[data-banner-discount]'),hidden=form.querySelector('[name="bannerDiscount"]');if(output){const discount=old>0&&price>=0&&price<old?Math.round((1-price/old)*100):0;output.textContent=discount?`${new Intl.NumberFormat('en-US').format(discount)}%`:'—';if(hidden)hidden.value=String(discount);}}
   }
 
+  function filterMerchantOffers(){
+    const filter=app.querySelector('[data-merchant-filter].active')?.dataset.merchantFilter||'all';
+    const term=app.querySelector('#merchantOfferSearch')?.value.trim().toLocaleLowerCase('ar')||'';
+    app.querySelectorAll('.merchant-offer-table tbody tr').forEach(row=>{
+      const o=offers.find(it=>String(it.id)===row.dataset.offerId);
+      const matches=o && ({active:o.active&&o.qty>0&&!expired(o),ended:!!expired(o),soldout:o.qty<=0,paused:!o.active&&o.qty>0&&!expired(o)})[filter];
+      row.hidden=(filter!=='all'&&!matches)||!(row.dataset.search||'').includes(term);
+    });
+  }
+
   async function saveStoreSettings(store, changes) {
-    if(!realAuth||auth.demo||auth.role!=='merchant')throw new Error('إعدادات المتجر تتطلب اتصال Supabase ودخول التاجر.');
-    const before={name:store.name,area:store.area,openTime:store.openTime,closeTime:store.closeTime,coverImage:store.coverImage||''};
-    Object.assign(store, changes); store.hours = hoursText(store.openTime, store.closeTime);
-    try { const {error}=await updateMerchantStore(store.dbId || store.id, changes); if(error)throw error; ui.render(); showToast('تم تحديث إعدادات المتجر.'); }
-    catch(error){Object.assign(store,before);store.hours=hoursText(store.openTime,store.closeTime);throw error;}
+    if(!realAuth||auth.demo||auth.role!=='merchant'||String(store.id)!==String(auth.storeId))throw Error();
+    const {data,error}=store.hasSettingsV1
+      ? await (await createSupabaseClient()).rpc('orood_edit_store_v1',{p_id:String(store.id),p:changes})
+      : await updateMerchantStore(store.dbId||store.id,changes);
+    if(error) throw error;
+    const row=Array.isArray(data)?data[0]:data;
+    const next=row?.id ? asStore(row) : {...store,...changes};
+    Object.assign(store,next);
+    const current=getStore(store.id);
+    if(current)Object.assign(current,next);
+    ui.render(); showToast('تم تحديث إعدادات المتجر.');
   }
 
   function renderStoreDetails(store) {
     ensureStoreHours(store);
     const storeOffers = offers.filter(o=>String(o.storeId)===String(store.id)&&o.active&&o.qty>0&&!expired(o));
     const mapQuery = store.latitude && store.longitude ? `${store.latitude},${store.longitude}` : store.area;
-    const phone = String(store.phone||'').replace(/\D/g,'').replace(/^0/,'');
+    const phone = String(store.whatsapp||store.phone||'').replace(/\D/g,'').replace(/^0/,'');
     const waPhone = phone ? (phone.length===9 ? `967${phone}` : phone) : '';
     const actions = `<div class="store-contact-actions"><a class="outline-button" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}">⌖ الاتجاهات عبر الخريطة</a>${waPhone?`<a class="primary-button" target="_blank" rel="noopener" href="https://wa.me/${waPhone}?text=${encodeURIComponent(`مرحباً ${store.name}، لدي استفسار عن عروضكم.`)}">◉ تواصل واتساب</a>`:''}</div>`;
     storeDetailContext=store; storeDetailFilter='all';
@@ -762,7 +810,7 @@ export async function installEnhancements(ui) {
     selectedRating=Number(ownRating?.rating)||0;
     const ratingForm='<section class="rating-panel"><h3>تقييم المتجر</h3><p>'+rating+'</p><div class="rating-stars">'+[1,2,3,4,5].map(value=>`<button type="button" class="${value<=selectedRating?'selected':''}" data-rate="${value}">★</button>`).join('')+'</div><textarea data-rating-comment maxlength="500" placeholder="تعليق اختياري">'+escapeHtml(ownRating?.comment||'')+'</textarea><button type="button" class="primary-button" data-submit-rating="'+escapeHtml(String(store.id))+'">'+(ownRating?'تحديث تقييمي':'إرسال التقييم')+'</button><small>يتطلب تسجيل Google. تقييم واحد لكل حساب ويمكنك تحديثه.</small></section>';
     const reviewList=ratings.map(row=>'<article class="rating-review"><strong>★ '+Number(row.rating)+'/5</strong><p>'+escapeHtml(row.comment||'')+'</p></article>').join('');
-    openModal(store.name, `<div class="store-detail-cover">${cover}</div><div class="store-detail-heading"><div class="store-detail-logo">${store.logo||'✦'}</div><div><h2>${escapeHtml(store.name)}</h2><p>${rating} · ${escapeHtml(distance)}</p></div></div><p class="table-muted">⌖ ${escapeHtml(store.area)}</p><p class="store-hours-detail">◷ ${escapeHtml(store.hours)}</p><p><span class="status ${isOpenNow(store)?'':'closed'}">● ${isOpenNow(store)?'مفتوح الآن':'مغلق الآن'}</span></p><button type="button" class="outline-button" data-share-store="${escapeHtml(String(store.id))}">↗ مشاركة المتجر</button>${actions}${ratingForm}${reviewList?`<div class="rating-reviews">${reviewList}</div>`:''}<div class="store-search-wrap"><input id="storeSearch" placeholder="ابحث داخل المتجر"/></div><div class="tabs store-offer-tabs">${tabs.map((tab,index)=>`<button type="button" class="tab ${index===0?'active':''}" data-store-offers-filter="${index}">${escapeHtml(tab)}</button>`).join('')}</div><h3>العروض المتاحة</h3><div class="offer-grid store-product-list">${storeOffers.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض نشطة حالياً.</p>'}</div>`, () => true);
+    openModal(store.name, `<div class="store-detail-cover">${cover}</div><div class="store-detail-heading"><div class="store-detail-logo">${store.logoUrl?`<img src="${escapeHtml(store.logoUrl)}" alt="شعار المتجر" style="width:100%;height:100%;object-fit:contain">`:'✦'}</div><div><h2>${escapeHtml(store.name)}</h2><p>${rating} · ${escapeHtml(distance)}</p></div></div><p class="table-muted">⌖ ${escapeHtml(store.area)}</p><p class="store-hours-detail">◷ ${escapeHtml(store.hours)}</p><p><span class="status ${isOpenNow(store)?'':'closed'}">● ${isOpenNow(store)?'مفتوح الآن':'مغلق الآن'}</span></p><button type="button" class="outline-button" data-share-store="${escapeHtml(String(store.id))}">↗ مشاركة المتجر</button>${actions}${ratingForm}${reviewList?`<div class="rating-reviews">${reviewList}</div>`:''}<div class="store-search-wrap"><input id="storeSearch" placeholder="ابحث داخل المتجر"/></div><div class="tabs store-offer-tabs">${tabs.map((tab,index)=>`<button type="button" class="tab ${index===0?'active':''}" data-store-offers-filter="${index}">${escapeHtml(tab)}</button>`).join('')}</div><h3>العروض المتاحة</h3><div class="offer-grid store-product-list">${storeOffers.map(offerCard).join('')||'<p class="table-muted">لا توجد عروض نشطة حالياً.</p>'}</div>`, () => true);
   }
 
   function renderQuickView(offer) {
@@ -770,7 +818,7 @@ export async function installEnhancements(ui) {
     const viewKey=`oroud-store-views:${store.id}`;localStorage.setItem(viewKey,String(Number(localStorage.getItem(viewKey)||0)+1));
     const image=offer.imageUrl?`<img class="quick-offer-image" src="${escapeHtml(offer.imageUrl)}" alt="${escapeHtml(offer.title)}"/>`:`<div class="quick-offer-image quick-offer-emoji">${escapeHtml(offer.emoji||'🏷️')}</div>`;
     const countdown=offer.expiresAt?`<p class="offer-countdown">${escapeHtml(formatRemaining(offer.expiresAt))}</p>`:'';
-    const phone=String(store.phone||'').replace(/\D/g,'').replace(/^0/,'');
+    const phone=String(store.whatsapp||store.phone||'').replace(/\D/g,'').replace(/^0/,'');
     const customerName=customerProfile?.name||'زبون عروض';
     const waMessage=`مرحباً ${store.name}، أنا ${customerName}، شفت عرضكم المميز في تطبيق عروض: (${offer.title} بسعر ${new Intl.NumberFormat('en-US').format(offer.price)} ريال بدلاً من ${new Intl.NumberFormat('en-US').format(offer.old)} ريال) وأرغب بالاستفسار/الطلب.`;
     const mapQuery=store.latitude&&store.longitude?`${store.latitude},${store.longitude}`:store.area;
@@ -860,9 +908,7 @@ export async function installEnhancements(ui) {
       return;
     }
 
-    if(button.hasAttribute('data-clear-visitor')){event.preventDefault();event.stopImmediatePropagation();for(const key of ['orood_customer_profile','oroud-customer-profile','oroud-location','oroud-location-coordinates','orood-offer-favorites','orood_store_favorites','wafra-favorites'])localStorage.removeItem(key);customerProfile=null;currentPosition=null;showToast('تم حذف بيانات الزائر المحلية.');state.view='welcome';ui.render();return;}
-    if(button.hasAttribute('data-open-map')){event.preventDefault();event.stopImmediatePropagation();openMapPicker();return;}
-    if(button.dataset.merchantFilter){event.preventDefault();event.stopImmediatePropagation();document.querySelectorAll('[data-merchant-filter]').forEach(item=>item.classList.toggle('active',item===button));document.querySelectorAll('.merchant-offer-table tbody tr').forEach(row=>{const offer=offers.find(item=>String(item.id)===String(row.dataset.offerId));const key=button.dataset.merchantFilter;row.hidden=key==='all'?false:key==='active'?!offer?.active||offer?.qty<=0:key==='ended'?offer?.active!==false&&offer?.qty>0:key==='soldout'?offer?.qty>0:key==='paused'?offer?.active!==false:true;});return;}
+
     if (error) throw error;
     if (!data.session) throw new Error('للتسجيل دون OTP، عطّل Confirm email من Supabase Auth > Providers > Email ثم أعد المحاولة.');
     const { data: storeId, error: applicationError } = await submitStoreApplication(signupDraft);
@@ -980,13 +1026,14 @@ export async function installEnhancements(ui) {
     const field = name => form.querySelector(`[name="${name}"]`);
     const title = field('title').value.trim();
     const oldPrice = Number(field('old').value), price = Number(field('price').value), qty = Number(field('qty').value);
-    if (!title || !oldPrice || !Number.isFinite(price) || oldPrice <= price || qty < 0) { showToast('تأكد من الاسم والأسعار والكمية، ويجب أن يكون سعر العرض أقل من السابق.'); return false; }
+    if (!title || !Number.isInteger(qty) || !field('qty').value || !field('price').value || price<0 || !oldPrice || !Number.isFinite(price) || oldPrice <= price || qty < 0) { showToast('تأكد من الاسم والأسعار والكمية، ويجب أن يكون سعر العرض أقل من السابق.'); return false; }
     const rawExpiry = field('expires_at').value;
+    if(rawExpiry && !(Date.parse(rawExpiry)>Date.now())){showToast('اختر تاريخ انتهاء مستقبلياً.');return false;}
     const durationHours=Number(field('durationHours').value)||24;
     if(durationHours<1||durationHours>720){showToast('مدة العرض يجب أن تكون بين ساعة و720 ساعة.');return false;}
     const file=field('image').files?.[0];
     if(file&&file.size>8*1024*1024){showToast('حجم الصورة يجب ألا يتجاوز 8 ميغابايت.');return false;}
-    const offer=existing||{id:`pending-${crypto.randomUUID()}`,storeId:auth.storeId||state.merchantStoreId,active:true,emoji:'🏷️'};
+    const offer=existing||{id:`pending-${mediaId()}`,storeId:auth.storeId||state.merchantStoreId,active:true,emoji:'🏷️'};
     const before={...offer};
     try {
       let imageUrl=field('imageUrl').value;
@@ -1102,7 +1149,14 @@ export async function installEnhancements(ui) {
     if (quickCard && !event.target.closest('button,a')) { const offer=offers.find(item=>String(item.id)===String(quickCard.dataset.quickView)); if(offer){event.preventDefault();event.stopImmediatePropagation();renderQuickView(offer);} return; }
     const button = event.target.closest('button');
     if (!button) return;
-    if(button.dataset.avatar!==undefined){event.preventDefault();event.stopImmediatePropagation();const preview=document.querySelector('[data-avatar-preview]');if(preview){preview.innerHTML='<span class="avatar-symbol" aria-hidden="true">✦</span>';preview.dataset.avatar=button.dataset.avatar;}customerProfile={...(customerProfile||{}),avatar:button.dataset.avatar,photo:''};localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile));return;}
+    if(button.hasAttribute('data-clear-visitor')){if(!confirm('حذف بيانات حسابك المحفوظة على هذا الجهاز؟'))return;event.preventDefault();event.stopImmediatePropagation();for(const key of ['orood_customer_profile','oroud-customer-profile','oroud-location','oroud-location-coordinates','orood-offer-favorites','orood_store_favorites','wafra-favorites'])localStorage.removeItem(key);customerProfile=null;currentPosition=null;showToast('تم حذف بيانات الزائر المحلية.');state.customerAccountOpen=false;state.view='welcome';ui.render();return;}
+    if(button.hasAttribute('data-open-map')){event.preventDefault();event.stopImmediatePropagation();openMapPicker();return;}
+    if(button.dataset.merchantFilter){
+      event.preventDefault();event.stopImmediatePropagation();
+      app.querySelectorAll('[data-merchant-filter]').forEach(b=>b.classList.toggle('active',b===button));
+      filterMerchantOffers();return;
+    }
+
     if(button.hasAttribute('data-guide')){event.preventDefault();event.stopImmediatePropagation();openModal('دليل الزبون','<p>تصفح العروض والمتاجر القريبة منك، واستخدم البحث والتصنيفات للوصول إلى العرض المناسب.</p><p class="table-muted">يمكنك العودة إلى هذا الدليل في أي وقت.</p>',()=>true);return;}
     if (button.dataset.imageSource) {
       event.preventDefault(); event.stopImmediatePropagation();
@@ -1170,7 +1224,7 @@ export async function installEnhancements(ui) {
       catch(error){banners.splice(index,0,removed);persistBanners();showToast(`تعذّر حذف البانر: ${errorText(error)}`);}
       return;
     }
-    if(button.id==='notificationButton'){event.preventDefault();event.stopImmediatePropagation();await openNotifications();return;}
+    if(button.id==='notificationButton'||button.hasAttribute('data-open-notifications')){event.preventDefault();event.stopImmediatePropagation();await openNotifications();return;}
     if (button.id === 'locationButton'||button.dataset.openLocation!==undefined) { event.preventDefault(); event.stopImmediatePropagation(); openMapPicker(); return; }
     if (button.id === 'customerLocationGps') {
       event.preventDefault(); event.stopImmediatePropagation();
@@ -1183,13 +1237,10 @@ export async function installEnhancements(ui) {
       event.preventDefault(); event.stopImmediatePropagation();
       const store=getStore(auth.storeId || state.merchantStoreId);
       if (!store) return;
-      openModal('إعدادات المتجر', `<div class="form-grid"><div class="field full"><label>اسم المتجر</label><input name="storeName" required value="${escapeHtml(store.name)}"/></div><div class="field full"><label>العنوان / الحي</label><input name="storeArea" required value="${escapeHtml(store.area)}"/></div><div class="field"><label>وقت الفتح</label><input type="time" name="openTime" required value="${store.openTime}"/></div><div class="field"><label>وقت الإغلاق</label><input type="time" name="closeTime" required value="${store.closeTime}"/></div><div class="field full"><label>صورة خلفية / غلاف المتجر</label><input name="coverImage" type="file" accept="image/*"/><img data-cover-preview class="store-cover-preview" src="${escapeHtml(store.coverImage||'')}" alt="معاينة غلاف المتجر" ${store.coverImage?'':'hidden'}/></div><p class="field-hint full">تُحسب حالة المتجر وفق هذه الأوقات والمنطقة الزمنية لليمن.</p></div>`, async () => {
-        const root=document.querySelector('#modalRoot .modal-content'), name=root.querySelector('[name="storeName"]').value.trim(), area=root.querySelector('[name="storeArea"]').value.trim(), openTime=root.querySelector('[name="openTime"]').value, closeTime=root.querySelector('[name="closeTime"]').value;
-        if (!name || !area || !openTime || !closeTime) { showToast('أكمل اسم المتجر والعنوان ووقتي الفتح والإغلاق.'); return false; }
-        const file=root.querySelector('[name="coverImage"]')?.files?.[0];
-        const coverImage=await resolveStoreCover(file,store.dbId||store.id,store.coverImage||'');
-        await saveStoreSettings(store,{name,area,openTime,closeTime,coverImage}); return true;
-      });
+      if(!realAuth||auth.demo||auth.role!=='merchant'||String(store.id)!==String(auth.storeId)){
+        showToast('سجّل الدخول بحساب صاحب المتجر.');return;
+      }
+      editMerchant(store,{openModal,escapeHtml,categories,upload:uploadCompressedMedia,gps:getDeviceCoordinates,save:saveStoreSettings});
       return;
     }
     if (button.dataset.customerNav) {
@@ -1390,6 +1441,10 @@ if(button.dataset.storeOffersFilter!==undefined){event.preventDefault();event.st
   }
 
   document.addEventListener('submit',onSubmit,true);
+  // Prevent the legacy bubble handler from opening a second settings dialog.
+  document.addEventListener('click',event=>{
+    if(event.target.closest?.('#profileSettings'))void onClick(event);
+  },true);
   document.addEventListener('click',onClick,false);
   document.addEventListener('change',onChange,true);
   document.addEventListener('input',onInput,true);

@@ -1,3 +1,4 @@
+import {mediaId} from './media-id.js';
 import { createClient } from '@supabase/supabase-js';
 
 // Use only the public anon key here. Never add the service-role key to this web app.
@@ -77,12 +78,48 @@ export async function merchantStore(userId) {
 }
 export async function updateMerchantStore(storeId, changes) {
   const supabase = await createSupabaseClient();
-  return supabase.rpc('update_merchant_store', {
+  const advanced = ['ownerName','whatsapp','workingDays','holidays','latitude','longitude','logoUrl'].some(key => Object.prototype.hasOwnProperty.call(changes, key));
+  if (advanced) {
+    const payload = {
+      name: changes.name ?? '', area: changes.area ?? '', ownerName: changes.ownerName ?? '',
+      phone: changes.phone ?? '', whatsapp: changes.whatsapp ?? '', description: changes.description ?? '',
+      category: changes.category ?? '', openTime: changes.openTime ?? '08:00', closeTime: changes.closeTime ?? '23:00',
+      workingDays: changes.workingDays ?? '0,1,2,3,4,5,6', holidays: changes.holidays ?? '',
+      logoUrl: changes.logoUrl ?? '', coverImage: changes.coverImage ?? '', isOpen: changes.isOpen ?? null
+    };
+    if (Number.isFinite(Number(changes.latitude)) && Number.isFinite(Number(changes.longitude))) {
+      payload.latitude = Number(changes.latitude); payload.longitude = Number(changes.longitude);
+    }
+    const result = await supabase.rpc('orood_edit_store_v1', { p_id: String(storeId), p: payload });
+    if (!result.error || !/function|does not exist|schema cache/i.test(result.error.message || '')) return result;
+  }
+  const legacy = await supabase.rpc('update_merchant_store', {
     p_store_id: String(storeId), p_name: changes.name ?? null, p_category_name: changes.category ?? null,
     p_address_text: changes.area ?? null, p_phone: changes.phone ?? null, p_description: changes.description ?? null,
     p_is_open: changes.isOpen ?? null, p_open_time: changes.openTime ?? null, p_close_time: changes.closeTime ?? null,
     p_cover_image: changes.coverImage ?? null
   });
+  if (!legacy.error || !/function|does not exist|schema cache|operator does not exist/i.test(legacy.error.message || '')) return legacy;
+  const row = {};
+  if (changes.name !== undefined) row.name = changes.name;
+  if (changes.category !== undefined) row.category_name = changes.category;
+  if (changes.area !== undefined) row.address_text = changes.area;
+  if (changes.phone !== undefined) { row.phone_or_whatsapp = changes.phone; row.phone = changes.phone; }
+  if (changes.description !== undefined) row.description = changes.description;
+  if (changes.isOpen !== undefined) row.is_open = changes.isOpen;
+  if (changes.openTime !== undefined) row.open_time = changes.openTime;
+  if (changes.closeTime !== undefined) row.close_time = changes.closeTime;
+  if (changes.coverImage !== undefined) row.cover_image = changes.coverImage;
+  if (changes.ownerName !== undefined) row.owner_name = changes.ownerName;
+  if (changes.whatsapp !== undefined) row.whatsapp_number = changes.whatsapp;
+  if (changes.logoUrl !== undefined) row.logo_url = changes.logoUrl;
+  if (changes.latitude !== undefined) row.latitude = changes.latitude;
+  if (changes.longitude !== undefined) row.longitude = changes.longitude;
+  if (changes.workingDays !== undefined || changes.holidays !== undefined) row.orood_schedule_v1 = {
+    days: changes.workingDays ?? '0,1,2,3,4,5,6', holidays: changes.holidays ?? ''
+  };
+  const direct = await supabase.from('stores').update(row).eq('id', storeId).select().single();
+  return direct.error ? legacy : direct;
 }
 export async function updateAdminStore(storeId, changes) {
   const supabase = await createSupabaseClient();
@@ -130,7 +167,7 @@ export async function listBanners(admin = false) {
 }
 export async function saveBannerRecord(banner) {
   const supabase = await createSupabaseClient();
-  const row = { id: banner.dbId || `banner_${crypto.randomUUID().replaceAll('-', '')}`, title: banner.title, subtitle: banner.description || '', description: banner.description || '', discount_percent: Number(banner.discount) || 0, old_price: banner.oldPrice || null, new_price: banner.newPrice || null,
+  const row = { id: banner.dbId || `banner_${mediaId().replaceAll('-', '')}`, title: banner.title, subtitle: banner.description || '', description: banner.description || '', discount_percent: Number(banner.discount) || 0, old_price: banner.oldPrice || null, new_price: banner.newPrice || null,
     category_name: banner.category || '', emoji: banner.emoji || '🛍️', image: banner.imageUrl || null,
     store_id: banner.storeId || null, offer_id: banner.offerId || null, is_active: Boolean(banner.active), sort_order: Number(banner.order) || 0,
     show_price: Boolean(banner.showPrice), show_discount: banner.showDiscount !== false, price_position: banner.pricePosition || 'bottom_start',
@@ -171,11 +208,11 @@ export async function updateOfferQuantity(offerId, quantity) {
 }
 export async function publishOffer(offer) {
   const supabase = await createSupabaseClient();
-  return supabase.from('offers').insert({ id: offer.id || `offer_${crypto.randomUUID().replaceAll('-', '')}`, ...offer }).select().single();
+  return supabase.from('offers').insert({ id: offer.id || `offer_${mediaId().replaceAll('-', '')}`, ...offer }).select().single();
 }
 export async function saveOfferRecord(storeId, offer) {
   const supabase = await createSupabaseClient();
-  const row = { id: offer.dbId || offer.id || `offer_${crypto.randomUUID().replaceAll('-', '')}`, store_id: storeId, title: offer.title, description: offer.description, category_name: offer.category || '', image: offer.imageUrl || null,
+  const row = { id: offer.dbId || offer.id || `offer_${mediaId().replaceAll('-', '')}`, store_id: storeId, title: offer.title, description: offer.description, category_name: offer.category || '', image: offer.imageUrl || null,
     old_price: offer.old, new_price: offer.price, discount_percent: Math.max(0, Math.min(100, Math.round((1 - offer.price / offer.old) * 100))),
     quantity_available: offer.qty, is_active: offer.qty > 0,
     expires_at: offer.expiresAt || null };
