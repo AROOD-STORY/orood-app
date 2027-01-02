@@ -75,6 +75,7 @@ jobs:
           retention-days: 90
 
       - name: Publish APK release
+        if: ${{ false }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

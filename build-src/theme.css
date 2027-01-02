@@ -218,9 +218,12 @@ html,body{min-height:100%;min-height:100dvh;overflow-x:hidden}
 .customer-profile-screen .field label,.customer-profile-screen .account-location-card small,.customer-profile-screen .shortcut-card small{color:var(--muted)}
 .customer-profile-screen .field input,.customer-profile-screen .field textarea,.customer-profile-screen .field select{background:var(--panel2);border-color:var(--line);color:var(--text)}
 .customer-profile-screen .account-map-preview,.customer-profile-screen .map-canvas{background:var(--panel2);border-color:var(--line);color:var(--text)}
-.customer-profile-screen .profile-avatar{background:var(--panel2);border:3px solid var(--amber);overflow:hidden}
+.customer-profile-screen .profile-avatar,.account-page .profile-avatar{width:96px;height:96px;min-width:96px;min-height:96px;background:var(--panel2);border:3px solid var(--amber);border-radius:50%;overflow:hidden;position:relative;isolation:isolate}
 .customer-profile-screen .profile-avatar svg{width:62%;height:62%;fill:none;stroke:var(--amber);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.customer-profile-screen .profile-avatar img{width:100%;height:100%;object-fit:cover}
+.customer-profile-screen .profile-avatar img,.account-page .profile-avatar img{display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center;border-radius:50%}
+.account-page .avatar-upload{justify-self:center}
+.brand-logo,.topbar-logo,.welcome-logo{object-fit:contain}
+.leaflet-container img{max-width:none!important}
 .customer-profile-screen .avatar-options button svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .customer-profile-screen .shortcut-card b{font-size:0;display:grid;place-items:center;width:25px;height:25px;color:var(--amber)}
 .customer-profile-screen .shortcut-card b:before{content:'♡';font-size:22px}

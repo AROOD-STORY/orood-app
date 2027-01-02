@@ -14,7 +14,7 @@
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.7 'Alexandria',sans-serif}
     button,input,select,textarea{font:inherit}button{cursor:pointer}
     .login-screen{min-height:100dvh;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 10%,#e1f3e6,#f2f7f3 62%)}
-    .login-card{width:min(430px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px;box-shadow:var(--shadow)}
+    .login-card{width:min(430px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px;box-shadow:var(--shadow)} .admin-login-logo{display:block;width:150px;height:86px;object-fit:contain;margin:0 auto 12px}
     .login-card h1{margin:8px 0 4px;font-size:24px}.login-card p{margin:0 0 20px;color:var(--muted);font-size:12px}
     .field{display:grid;gap:5px;margin-bottom:13px}.field label{font-size:12px;font-weight:700;color:#345742}
     .field input,.field select,.field textarea{width:100%;padding:10px 12px;border:1px solid #c9ddcf;border-radius:9px;background:#fff;color:var(--text);outline:none}
@@ -62,6 +62,7 @@
 <body>
   <section id="loginScreen" class="login-screen">
     <form id="adminLoginForm" class="login-card">
+      <img class="admin-login-logo" src="./build-src/logo-transparent.png" alt="عروض" onerror="this.onerror=null;this.src='./logo.png'" />
       <div class="pill">وصول مقيّد · الإدارة فقط</div>
       <h1>لوحة إدارة عروض</h1>
       <p>هذه الصفحة مستقلة تماماً عن تطبيق الزبون والتاجر ونسخة الأندرويد. سجّل بحساب إدارة Supabase للمتابعة.</p>

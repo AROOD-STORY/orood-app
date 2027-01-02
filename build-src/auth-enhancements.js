@@ -368,7 +368,7 @@ export async function installEnhancements(ui) {
     const avatars = avatarSet.map((name, index) => '<button type="button" data-avatar="' + name + '" aria-label="صورة رمزية ' + (index + 1) + '"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="hsl(' + (145 + index * 34) + ' 55% 42%)"/><path d="' + (index % 2 ? 'M13 29c5-9 17-12 23-3-5 8-14 11-23 3Z' : 'M17 31c0-10 5-16 7-16s7 6 7 16c-5 3-9 3-14 0Z') + '" fill="white" opacity=".92"/></svg></button>').join('');
     const avatarMarkup = profile.photo ? '<img src="' + escapeHtml(profile.photo) + '" alt="الصورة الشخصية"/>' : '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="var(--primary)"/><path d="M15 35c2-8 16-8 18 0" fill="none" stroke="var(--primary-contrast)" stroke-width="3"/><circle cx="24" cy="19" r="6" fill="var(--primary-contrast)"/></svg>';
     app.innerHTML = '<section class="account-page"><div class="account-page-head"><button class="back-link" data-customer-nav="home">← الرئيسية</button><h1>حسابي</h1></div><section class="account-profile-card"><div class="profile-avatar" data-avatar-preview>' + avatarMarkup + '</div><label class="outline-button avatar-upload" for="customerPhoto">إضافة صورة شخصية</label><input id="customerPhoto" type="file" accept="image/*" hidden/><div class="avatar-options" aria-label="اختيار صورة رمزية">' + avatars + '</div><form id="customerAccountForm"><div class="form-grid"><div class="field full"><label>الاسم</label><input name="name" maxlength="60" value="' + escapeHtml(profile.name || '') + '" placeholder="اسمك"/></div><div class="field"><label>رقم الهاتف (اختياري)</label><input name="phone" inputmode="tel" value="' + escapeHtml(profile.phone || '') + '" placeholder="رقم التواصل"/></div><div class="field"><label>العمر (اختياري)</label><input name="age" type="number" min="10" max="100" value="' + escapeHtml(profile.age || '') + '" placeholder="العمر"/></div><div class="field full"><label>وصف العنوان</label><textarea name="address" rows="2" placeholder="الحي أو معلم قريب">' + escapeHtml(profile.address || '') + '</textarea></div></div><div class="account-location-card"><div><strong>الموقع المحفوظ</strong><small>' + escapeHtml(locationLabel) + '</small></div><button type="button" class="outline-button" data-open-map>تعديل الموقع</button></div><div class="account-map-preview ' + (point ? 'has-coordinates' : '') + '">' + (point ? '<span>موقع محفوظ · ' + Number(point.lat).toFixed(4) + ', ' + Number(point.lng).toFixed(4) + '</span>' : '<span>أضف موقعاً لحساب المسافة وعرض المتاجر القريبة</span>') + '</div><button class="primary-button wide-button" type="submit">حفظ التغييرات</button></form></section><div class="account-shortcuts"><button class="shortcut-card" data-customer-nav="favorites"><b>♡</b><span>المفضلة<small>المتاجر والمنتجات المحفوظة</small></span></button><button class="shortcut-card" data-open-notifications><b>♧</b><span>الإشعارات<small>آخر التنبيهات</small></span></button><button class="shortcut-card" data-view="merchant-entry"><b>▤</b><span>دخول التاجر<small>إدارة المتجر والعروض</small></span></button><button class="shortcut-card danger" data-clear-visitor><b>⌫</b><span>حذف البيانات المحلية<small>إزالة بيانات الزائر من هذا الجهاز</small></span></button></div></section>';
-    app.querySelector('#customerPhoto')?.addEventListener('change', event => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { customerProfile = {...(customerProfile || {}), photo: String(reader.result), avatar: ''}; localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile)); const preview = app.querySelector('[data-avatar-preview]'); if (preview) preview.innerHTML = '<img src="' + escapeHtml(String(reader.result)) + '" alt="الصورة الشخصية"/>'; }; reader.readAsDataURL(file); });
+    app.querySelector('#customerPhoto')?.addEventListener('change', event => { const file = event.target.files?.[0]; if (!file) return; if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) { showToast('اختر صورة صالحة بحجم أقل من 5 ميجابايت.'); event.target.value=''; return; } const reader = new FileReader(); reader.onerror=()=>showToast('تعذر قراءة الصورة. اختر ملفاً آخر.'); reader.onload = () => { const value=String(reader.result||''); if(!value.startsWith('data:image/')){showToast('صيغة الصورة غير مدعومة.');return;} customerProfile = {...(customerProfile || {}), photo:value, avatar:''}; localStorage.setItem('orood_customer_profile',JSON.stringify(customerProfile)); const preview = app.querySelector('[data-avatar-preview]'); if (preview) preview.innerHTML = '<img src="' + escapeHtml(value) + '" alt="الصورة الشخصية"/>'; }; reader.readAsDataURL(file); });
   }
   function openMapPicker(){
     window.__pendingMapPoint=currentPosition?{lat:currentPosition.lat,lng:currentPosition.lng}:null;
@@ -631,22 +631,24 @@ export async function installEnhancements(ui) {
     for(let attempt=0;attempt<6;attempt++){
       const scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
       canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-      const context=canvas.getContext('2d',{alpha:false});if(!context){bitmap.close();throw new Error('تعذّر ضغط الصورة.');}
-      context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('تعذّر ضغط الصورة.')),'image/jpeg',quality));
+      const preserveAlpha=/png|webp/i.test(file.type);
+      const context=canvas.getContext('2d',{alpha:preserveAlpha});if(!context){bitmap.close();throw new Error('تعذّر ضغط الصورة.');}
+      if(!preserveAlpha){context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);}
+      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('تعذّر ضغط الصورة.')),preserveAlpha?'image/webp':'image/webp',quality));
       if(blob.size<=80*1024)break;
       quality=Math.max(0.45,quality-0.1);maxSide=Math.max(480,Math.round(maxSide*0.8));
     }
     bitmap.close();
     if(blob.size>80*1024)throw new Error('تعذّر ضغط الصورة إلى أقل من 80KB؛ اختر صورة أصغر.');
-    const compressed=new File([blob],`${(file.name||'image').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'')||'image'}.jpg`,{type:'image/jpeg',lastModified:Date.now()});
+    const compressed=new File([blob],`${(file.name||'image').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'')||'image'}.webp`,{type:'image/webp',lastModified:Date.now()});
     return {file:compressed,dataUrl:await fileAsDataUrl(compressed)};
   }
   async function uploadCompressedMedia(file,storeId,folder='offers'){
     if(!realAuth)throw new Error('رفع الصور يتطلب اتصال Supabase.');
     const compressed=await compressImageFile(file);
     const scope=storeId||`admin-${auth.user?.id||'portal'}`;
-    const path=`stores/${scope}/${folder}/${crypto.randomUUID()}.jpg`;
+    const path=`stores/${scope}/${folder}/${crypto.randomUUID()}.webp`;
     const {data,error}=await uploadMedia(compressed.file,path);
     if(error)throw new Error(`تعذّر رفع الصورة إلى orood-media: ${error.message}`);
     return data.publicUrl;
