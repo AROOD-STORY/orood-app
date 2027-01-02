@@ -75,7 +75,6 @@ begin
     description=p->>'description', phone_or_whatsapp=p->>'phone', phone=p->>'phone',
     owner_name=p->>'ownerName', whatsapp_number=p->>'whatsapp',
     logo=case when p ? 'logoUrl' then nullif(p->>'logoUrl','') else logo end,
-    logo_url=case when p ? 'logoUrl' then nullif(p->>'logoUrl','') else logo_url end,
     cover_image=case when p ? 'coverImage' then nullif(p->>'coverImage','') else cover_image end,
     latitude=case when p ? 'latitude' then nullif(p->>'latitude','null')::double precision else latitude end,
     longitude=case when p ? 'longitude' then nullif(p->>'longitude','null')::double precision else longitude end,
@@ -107,6 +106,22 @@ revoke all on function public.orood_offer_quota_v1() from public, anon;
 drop trigger if exists orood_offer_quota_v1 on public.offers;
 create trigger orood_offer_quota_v1 before insert or update of image,is_active,store_id,expires_at
   on public.offers for each row execute function public.orood_offer_quota_v1();
+
+-- Extend the confirmed existing Storage policies to permit the app's store logo path.
+-- Ownership remains tied to stores.merchant_id; admin access remains public.is_admin().
+drop policy if exists "Store owners upload orood media" on storage.objects;
+drop policy if exists "Store owners update orood media" on storage.objects;
+create policy "Store owners upload orood media" on storage.objects for insert to authenticated
+  with check (bucket_id='orood-media' and (public.is_admin() or exists(
+    select 1 from public.stores s where s.id=split_part(name,'/',2) and s.merchant_id=auth.uid()
+      and split_part(name,'/',1)='stores' and split_part(name,'/',3)=any(array['offers','cover','logo','banners']))));
+create policy "Store owners update orood media" on storage.objects for update to authenticated
+  using (bucket_id='orood-media' and (public.is_admin() or exists(
+    select 1 from public.stores s where s.id=split_part(name,'/',2) and s.merchant_id=auth.uid()
+      and split_part(name,'/',1)='stores')))
+  with check (bucket_id='orood-media' and (public.is_admin() or exists(
+    select 1 from public.stores s where s.id=split_part(name,'/',2) and s.merchant_id=auth.uid()
+      and split_part(name,'/',1)='stores' and split_part(name,'/',3)=any(array['offers','cover','logo','banners']))));
 
 -- Read-only expiry preview. Actual deactivation must run in a trusted server job.
 create or replace function public.cleanup_expired_offers(p_dry_run boolean default true)
